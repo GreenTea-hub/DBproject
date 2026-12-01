@@ -3,47 +3,214 @@
 
 {% block content %}
 <h1>数据管理</h1>
+<datalist id="persons-dl"></datalist>
 
-<div class="grid">
-  <div class="card">
-    <h2 style="margin-top:0;">新增人物</h2>
-    <div class="row" style="flex-direction:column;align-items:stretch;">
-      <input type="text" id="name" placeholder="姓名（唯一）">
-      <input type="text" id="aliases" placeholder="别名，用 | 分隔：玄德|刘皇叔">
-      <select id="faction">
-        <option value="蜀">蜀</option>
-        <option value="魏">魏</option>
-        <option value="吴">吴</option>
-        <option value="群雄" selected>群雄</option>
-      </select>
-      <input type="text" id="role" placeholder="身份，如 武将">
-      <button id="btn-create">写入数据库</button>
+<div class="grid" style="grid-template-columns: 1fr 340px;">
+  <div>
+    <!-- ---------------------------------------------------------- 新增人物 -->
+    <div class="card">
+      <h2 style="margin-top:0;">新增人物</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="c-name">姓名（唯一，必填）</label>
+          <input type="text" id="c-name" placeholder="如 赵云" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="c-aliases">别名（用 | 分隔，最多 20 个）</label>
+          <input type="text" id="c-aliases" placeholder="子龙|常山赵子龙" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="c-faction">阵营</label>
+          <select id="c-faction">
+            <option value="蜀">蜀</option>
+            <option value="魏">魏</option>
+            <option value="吴">吴</option>
+            <option value="群雄" selected>群雄</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="c-role">身份（≤16 字）</label>
+          <input type="text" id="c-role" placeholder="武将" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="c-gender">性别</label>
+          <select id="c-gender">
+            <option value="">未填</option>
+            <option value="男">男</option>
+            <option value="女">女</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="c-birth">生年 / 卒年（1—999，可空）</label>
+          <div class="row" style="gap:8px;">
+            <input type="number" id="c-birth" placeholder="生年" min="1" max="999" style="flex:1;">
+            <input type="number" id="c-death" placeholder="卒年" min="1" max="999" style="flex:1;">
+          </div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:14px;">
+        <button id="btn-create">写入数据库</button>
+        <span class="field-hint">姓名为空、阵营非法、生年大于卒年都会返回 400；重名返回 409。</span>
+      </div>
+    </div>
+
+    <!-- ---------------------------------------------------------- 修改人物 -->
+    <div class="card" style="margin-top:16px;">
+      <h2 style="margin-top:0;">修改人物</h2>
+      <div class="row" style="align-items:flex-end;">
+        <div class="field" style="flex:1;min-width:180px;">
+          <label for="u-name">要修改的人物（精确姓名）</label>
+          <input type="text" id="u-name" list="persons-dl" placeholder="如 刘备" autocomplete="off">
+        </div>
+        <button class="ghost" id="btn-load">载入现有资料</button>
+      </div>
+      <div class="form-grid" style="margin-top:14px;" id="u-form">
+        <div class="field">
+          <label for="u-aliases">别名（用 | 分隔）</label>
+          <input type="text" id="u-aliases" placeholder="载入后自动填充" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="u-faction">阵营</label>
+          <select id="u-faction">
+            <option value="蜀">蜀</option>
+            <option value="魏">魏</option>
+            <option value="吴">吴</option>
+            <option value="群雄">群雄</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="u-role">身份</label>
+          <input type="text" id="u-role" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="u-gender">性别</label>
+          <select id="u-gender">
+            <option value="">未填</option>
+            <option value="男">男</option>
+            <option value="女">女</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="u-birth">生年</label>
+          <input type="number" id="u-birth" min="1" max="999">
+        </div>
+        <div class="field">
+          <label for="u-death">卒年</label>
+          <input type="number" id="u-death" min="1" max="999">
+        </div>
+      </div>
+      <div class="row" style="margin-top:14px;">
+        <button id="btn-update">保存修改</button>
+        <span class="field-hint">先点「载入现有资料」再改，直接保存会覆盖为空。</span>
+      </div>
+    </div>
+
+    <!-- ---------------------------------------------------------- 关系管理 -->
+    <div class="card" style="margin-top:16px;">
+      <h2 style="margin-top:0;">新增关系</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="r-source">起点人物</label>
+          <input type="text" id="r-source" list="persons-dl" placeholder="如 刘备" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="r-target">终点人物</label>
+          <input type="text" id="r-target" list="persons-dl" placeholder="如 曹操" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="r-type">关系类型</label>
+          <select id="r-type">
+            <option value="君臣">君臣</option>
+            <option value="兄弟">兄弟</option>
+            <option value="敌对">敌对</option>
+            <option value="亲族">亲族</option>
+            <option value="师徒">师徒</option>
+            <option value="同僚">同僚</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="r-weight">权重（1—100，默认 50）</label>
+          <input type="number" id="r-weight" value="50" min="1" max="100">
+        </div>
+        <div class="field">
+          <label for="r-confidence">置信度（0—1，默认 0.5）</label>
+          <input type="number" id="r-confidence" value="0.5" min="0" max="1" step="0.1">
+        </div>
+        <div class="field">
+          <label for="r-evidence">文本出处（≤500 字，可空）</label>
+          <input type="text" id="r-evidence" placeholder="如 第一回 宴桃园豪杰三结义" autocomplete="off">
+        </div>
+      </div>
+      <div class="row" style="margin-top:14px;">
+        <button id="btn-rel-create">新增关系</button>
+        <span class="field-hint">两人之间已有关系会返回 409，需先删除再新增。</span>
+      </div>
+
+      <h2>删除关系</h2>
+      <div class="row" style="align-items:flex-end;">
+        <div class="field" style="flex:1;min-width:150px;">
+          <label for="d-source">起点人物</label>
+          <input type="text" id="d-source" list="persons-dl" autocomplete="off">
+        </div>
+        <div class="field" style="flex:1;min-width:150px;">
+          <label for="d-target">终点人物</label>
+          <input type="text" id="d-target" list="persons-dl" autocomplete="off">
+        </div>
+        <div class="field" style="width:130px;">
+          <label for="d-type">类型（空＝不限）</label>
+          <select id="d-type">
+            <option value="">不限</option>
+            <option value="君臣">君臣</option>
+            <option value="兄弟">兄弟</option>
+            <option value="敌对">敌对</option>
+            <option value="亲族">亲族</option>
+            <option value="师徒">师徒</option>
+            <option value="同僚">同僚</option>
+          </select>
+        </div>
+        <button class="ghost danger" id="btn-rel-delete">删除关系</button>
+      </div>
+    </div>
+
+    <!-- ---------------------------------------------------------- 危险操作 -->
+    <div class="card" style="margin-top:16px;">
+      <h2 style="margin-top:0;">删除与合并（不可撤销）</h2>
+      <div class="row" style="align-items:flex-end;">
+        <div class="field" style="flex:1;min-width:180px;">
+          <label for="del-name">删除人物（连同关系，DETACH DELETE）</label>
+          <input type="text" id="del-name" list="persons-dl" placeholder="要删除的人物" autocomplete="off">
+        </div>
+        <button class="ghost danger" id="btn-delete">删除人物</button>
+      </div>
+      <div class="row" style="align-items:flex-end;margin-top:16px;">
+        <div class="field" style="flex:1;min-width:150px;">
+          <label for="merge-keep">保留（keep）</label>
+          <input type="text" id="merge-keep" list="persons-dl" placeholder="如 诸葛亮" autocomplete="off">
+        </div>
+        <div class="field" style="flex:1;min-width:150px;">
+          <label for="merge-drop">并入并删除（drop）</label>
+          <input type="text" id="merge-drop" list="persons-dl" placeholder="如 孔明" autocomplete="off">
+        </div>
+        <button class="ghost danger" id="btn-merge">合并</button>
+      </div>
+      <p class="muted" style="margin:12px 0 0;">别名与关系会并入保留者，随后删除被合并的节点。冒烟检查会验证无残留边。</p>
     </div>
   </div>
 
-  <div>
+  <!-- ------------------------------------------------------------ 结果面板 -->
+  <div style="position:sticky;top:80px;">
     <div class="card">
-      <h2 style="margin-top:0;">删除人物</h2>
-      <div class="row">
-        <input type="text" id="del-name" placeholder="要删除的人物名" style="flex:1;">
-        <button id="btn-delete">删除</button>
-      </div>
-      <p class="muted">删除会连同关系一起清除（DETACH DELETE），冒烟检查会验证无残留边。</p>
-    </div>
-
-    <div class="card" style="margin-top:16px;">
-      <h2 style="margin-top:0;">合并重复人物</h2>
-      <div class="row">
-        <input type="text" id="keep" placeholder="保留：诸葛亮">
-        <input type="text" id="drop" placeholder="合并掉：孔明">
-        <button id="btn-merge">合并</button>
-      </div>
-      <p class="muted">别名与关系会并入保留者，随后删除被合并的节点。</p>
-    </div>
-
-    <div class="card" style="margin-top:16px;">
       <h2 style="margin-top:0;">操作结果</h2>
-      <pre id="output" class="muted" style="white-space:pre-wrap;margin:0;">—</pre>
+      <div id="output" class="muted">还没有操作。左侧任一按钮的返回会显示在这里。</div>
+    </div>
+    <div class="card" style="margin-top:12px;">
+      <h2 style="margin-top:0;">写操作约定</h2>
+      <ul class="muted" style="margin:0;padding-left:18px;">
+        <li>400 参数非法（字段名写错也算）</li>
+        <li>404 人物或关系不存在</li>
+        <li>409 人物 / 关系已存在</li>
+        <li>201 新增成功</li>
+      </ul>
     </div>
   </div>
 </div>
@@ -51,36 +218,121 @@
 
 {% block scripts %}
 <script>
-  const out = document.getElementById('output');
-  const show = (obj) => { out.textContent = JSON.stringify(obj, null, 2); };
+  const $ = id => document.getElementById(id);
+  const val = id => $(id).value.trim();
 
-  document.getElementById('btn-create').onclick = async () => {
+  function showResult(ok, title, payload) {
+    const box = $('output');
+    box.className = 'result ' + (ok ? 'ok' : 'err');
+    box.innerHTML = `<div class="result-head">${ok ? '✓' : '✗'} ${esc(title)}</div>
+      <details><summary>原始返回</summary><pre>${esc(JSON.stringify(payload, null, 2))}</pre></details>`;
+  }
+
+  async function run(okTitle, fn) {
     try {
-      const data = await apiSend('POST', '/api/persons', {
-        name: document.getElementById('name').value.trim(),
-        aliases: document.getElementById('aliases').value.trim(),
-        faction: document.getElementById('faction').value,
-        role: document.getElementById('role').value.trim(),
-      });
-      show(data);
-    } catch (err) { out.textContent = err.message; }
+      const data = await fn();
+      showResult(true, okTitle, data);
+      return data;
+    } catch (err) {
+      showResult(false, err.message, { error: err.message });
+      return null;
+    }
+  }
+
+  /** 写操作后刷新人物下拉（新增/删除/合并都会改名单） */
+  async function loadPersonOptions() {
+    try {
+      const data = await apiGet('/api/persons', { size: 100 });
+      $('persons-dl').innerHTML = (data.items || [])
+        .map(p => `<option value="${esc(p.name)}">${esc(p.faction || '群雄')} · ${esc(p.role || '—')}</option>`)
+        .join('');
+    } catch (err) { /* 下拉失败不阻断操作 */ }
+  }
+
+  $('btn-create').onclick = async () => {
+    const name = val('c-name');
+    if (!name) { showResult(false, '请先填写姓名', {}); return; }
+    await run(`新增人物「${name}」成功`, () => apiSend('POST', '/api/persons', {
+      name,
+      aliases: val('c-aliases'),
+      faction: $('c-faction').value,
+      role: val('c-role'),
+      gender: $('c-gender').value,
+      birth_year: val('c-birth') === '' ? null : Number(val('c-birth')),
+      death_year: val('c-death') === '' ? null : Number(val('c-death')),
+    }));
+    loadPersonOptions();
   };
 
-  document.getElementById('btn-delete').onclick = async () => {
-    const name = document.getElementById('del-name').value.trim();
-    if (!name) return;
-    try {
-      show(await apiSend('DELETE', `/api/persons/${encodeURIComponent(name)}`));
-    } catch (err) { out.textContent = err.message; }
+  $('btn-load').onclick = async () => {
+    const name = val('u-name');
+    if (!name) { showResult(false, '请先填写要修改的人物', {}); return; }
+    const p = await run(`已载入「${name}」的现有资料`, () => apiGet(`/api/persons/${encodeURIComponent(name)}`));
+    if (!p) return;
+    $('u-aliases').value = (p.aliases || []).join('|');
+    $('u-faction').value = p.faction || '群雄';
+    $('u-role').value = p.role || '';
+    $('u-gender').value = p.gender || '';
+    $('u-birth').value = p.birth_year == null ? '' : p.birth_year;
+    $('u-death').value = p.death_year == null ? '' : p.death_year;
   };
 
-  document.getElementById('btn-merge').onclick = async () => {
-    try {
-      show(await apiSend('POST', '/api/persons/merge', {
-        keep: document.getElementById('keep').value.trim(),
-        drop: document.getElementById('drop').value.trim(),
-      }));
-    } catch (err) { out.textContent = err.message; }
+  $('btn-update').onclick = async () => {
+    const name = val('u-name');
+    if (!name) { showResult(false, '请先填写要修改的人物', {}); return; }
+    await run(`保存「${name}」的修改成功`, () => apiSend('PUT', `/api/persons/${encodeURIComponent(name)}`, {
+      aliases: val('u-aliases'),
+      faction: $('u-faction').value,
+      role: val('u-role'),
+      gender: $('u-gender').value,
+      birth_year: val('u-birth') === '' ? null : Number(val('u-birth')),
+      death_year: val('u-death') === '' ? null : Number(val('u-death')),
+    }));
+    loadPersonOptions();
   };
+
+  $('btn-rel-create').onclick = async () => {
+    const source = val('r-source');
+    const target = val('r-target');
+    if (!source || !target) { showResult(false, '起点和终点都要填', {}); return; }
+    await run(`新增关系 ${source} —${$('r-type').value}— ${target} 成功`, () => apiSend('POST', '/api/relations', {
+      source,
+      target,
+      type: $('r-type').value,
+      weight: Number($('r-weight').value || 50),
+      confidence: Number($('r-confidence').value || 0.5),
+      evidence: val('r-evidence'),
+    }));
+  };
+
+  $('btn-rel-delete').onclick = async () => {
+    const source = val('d-source');
+    const target = val('d-target');
+    if (!source || !target) { showResult(false, '起点和终点都要填', {}); return; }
+    const type = $('d-type').value;
+    if (!confirm(`确定删除 ${source} 与 ${target} 之间的关系${type ? '（类型：' + type + '）' : '（不限类型）'}？`)) return;
+    await run(`删除关系 ${source} — ${target} 成功`, () => apiSend('DELETE', '/api/relations', {
+      source, target, ...(type ? { type } : {}),
+    }));
+  };
+
+  $('btn-delete').onclick = async () => {
+    const name = val('del-name');
+    if (!name) { showResult(false, '请先填写要删除的人物', {}); return; }
+    if (!confirm(`确定删除人物「${name}」？它的所有关系会一起被清除，不可撤销。`)) return;
+    await run(`删除人物「${name}」成功`, () => apiSend('DELETE', `/api/persons/${encodeURIComponent(name)}`));
+    loadPersonOptions();
+  };
+
+  $('btn-merge').onclick = async () => {
+    const keep = val('merge-keep');
+    const drop = val('merge-drop');
+    if (!keep || !drop) { showResult(false, '保留和并入的人物都要填', {}); return; }
+    if (!confirm(`确定把「${drop}」合并进「${keep}」并删除「${drop}」？`)) return;
+    await run(`合并「${drop}」→「${keep}」成功`, () => apiSend('POST', '/api/persons/merge', { keep, drop }));
+    loadPersonOptions();
+  };
+
+  loadPersonOptions();
 </script>
 {% endblock %}

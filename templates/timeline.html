@@ -3,45 +3,183 @@
 
 {% block content %}
 <h1>人物生平时间线</h1>
+
 <div class="card">
-  <div class="row">
-    <input type="text" id="name" placeholder="输入人物，如 诸葛亮" value="刘备">
+  <div class="row" style="align-items:flex-end;gap:14px;">
+    <div class="field" style="flex:1;min-width:200px;">
+      <label for="name">人物（输入或从下拉中选择精确姓名）</label>
+      <input type="text" id="name" list="persons-dl" placeholder="如 刘备" autocomplete="off">
+      <datalist id="persons-dl"></datalist>
+    </div>
+    <div class="field" style="width:110px;">
+      <label for="year-from">起始年</label>
+      <input type="number" id="year-from" placeholder="184">
+    </div>
+    <div class="field" style="width:110px;">
+      <label for="year-to">截止年</label>
+      <input type="number" id="year-to" placeholder="280">
+    </div>
     <button id="btn-timeline">查看时间线</button>
   </div>
-  <p class="muted" id="hint"></p>
+  <p class="muted" id="hint" style="margin:10px 0 0;">按回车或点按钮查询；人物名需与数据库一致，别名请用首页搜索。</p>
 </div>
 
 <div class="card" style="margin-top:16px;">
+  <h2 style="margin-top:0;">生平时间线</h2>
+  <ul class="tl" id="tl"><li class="tl-item"><span class="muted">加载中…</span></li></ul>
+</div>
+
+<div class="card" style="margin-top:16px;">
+  <h2 style="margin-top:0;">事件总览</h2>
+  <p class="muted" id="events-hint" style="margin:0 0 10px;">全部事件，可用上面的年份区间过滤。</p>
   <table>
-    <thead><tr><th style="width:90px;">年份</th><th style="width:70px;">回目</th><th>事件</th><th>结果</th></tr></thead>
-    <tbody id="body"><tr><td colspan="4" class="muted">加载中…</td></tr></tbody>
+    <thead>
+      <tr>
+        <th style="width:70px;">年份</th>
+        <th style="width:70px;">回目</th>
+        <th style="width:120px;">事件</th>
+        <th style="width:90px;">地点</th>
+        <th>参与者</th>
+        <th>结果</th>
+      </tr>
+    </thead>
+    <tbody id="events-body"><tr><td colspan="6" class="muted">加载中…</td></tr></tbody>
   </table>
+</div>
+
+<div class="card" id="detail-card" style="margin-top:16px;display:none;">
+  <h2 style="margin-top:0;" id="detail-title"></h2>
+  <p class="muted" id="detail-meta" style="margin:0 0 10px;"></p>
+  <p id="detail-result" style="margin:0;"></p>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-  async function loadTimeline() {
-    const name = document.getElementById('name').value.trim();
-    const body = document.getElementById('body');
-    if (!name) return;
+  const $ = id => document.getElementById(id);
+
+  /** 人物候选：新契约里详情/时间线只吃精确姓名，所以用下拉避免手打错字 */
+  async function loadPersonOptions() {
     try {
-      const data = await apiGet(`/api/timeline/${encodeURIComponent(name)}`);
-      document.getElementById('hint').textContent = `共 ${data.items.length} 条相关事件`;
-      body.innerHTML = data.items.length
-        ? data.items.map(e => `<tr>
-            <td>${esc(e.year ?? '—')}</td>
-            <td>第 ${esc(e.chapter)} 回</td>
-            <td>${esc(e.event)}</td>
-            <td>${esc(e.result || '')}</td>
-          </tr>`).join('')
-        : '<tr><td colspan="4" class="muted">该人物暂无事件记录</td></tr>';
+      const data = await apiGet('/api/persons', { size: 100 });
+      $('persons-dl').innerHTML = (data.items || [])
+        .map(p => `<option value="${esc(p.name)}">${esc(p.faction || '群雄')} · ${esc(p.role || '—')}</option>`)
+        .join('');
+      if (!$('name').value && data.items && data.items.length) {
+        // 默认选事件最多的人物，页面一打开就有内容可看（刘备优先）
+        const preferred = data.items.find(p => p.name === '刘备') || data.items[0];
+        $('name').value = preferred.name;
+      }
     } catch (err) {
-      body.innerHTML = `<tr><td colspan="4" class="muted">${esc(err.message)}</td></tr>`;
+      $('hint').textContent = '人物列表加载失败：' + err.message;
     }
   }
 
-  document.getElementById('btn-timeline').onclick = loadTimeline;
-  loadTimeline();
+  function iconTag(text) {
+    return `<span class="pill">第 ${esc(text)} 回</span>`;
+  }
+
+  async function loadTimeline() {
+    const name = $('name').value.trim();
+    const box = $('tl');
+    const hint = $('hint');
+    if (!name) { hint.textContent = '请先填写人物姓名。'; return; }
+
+    box.innerHTML = '<li class="tl-item"><span class="muted">查询中…</span></li>';
+    try {
+      const data = await apiGet(`/api/timeline/${encodeURIComponent(name)}`);
+      const items = data.items || [];
+      hint.textContent = `「${name}」共 ${items.length} 条相关事件。`;
+      if (!items.length) {
+        box.innerHTML = '<li class="tl-item"><span class="muted">该人物暂无事件记录</span></li>';
+        return;
+      }
+      box.innerHTML = items.map(e => `
+        <li class="tl-item">
+          <div>
+            <span class="tl-year">${esc(e.year ?? '年份不详')}${e.year ? ' 年' : ''}</span>
+            ${iconTag(e.chapter)}
+            <a href="#" class="tl-title" data-event="${esc(e.event)}">${esc(e.event)}</a>
+          </div>
+          <div class="tl-meta">${esc(e.place || '地点不详')}${e.result ? ' · ' + esc(e.result) : ''}</div>
+        </li>`).join('');
+    } catch (err) {
+      box.innerHTML = '<li class="tl-item"><span class="muted">查询失败</span></li>';
+      hint.textContent = /不存在/.test(err.message)
+        ? `没有找到「${name}」。数据库只认精确姓名，请从输入框下拉列表里选一个（别名请到首页搜索）。`
+        : err.message;
+    }
+  }
+
+  async function loadEvents() {
+    const body = $('events-body');
+    const params = { year_from: $('year-from').value, year_to: $('year-to').value };
+    try {
+      const data = await apiGet('/api/events', params);
+      const items = data.items || [];
+      const range = (params.year_from || params.year_to)
+        ? `（${params.year_from || '不限'}—${params.year_to || '不限'} 年）` : '';
+      $('events-hint').textContent = `共 ${items.length} 个事件${range}。点事件名看参与者与详情。`;
+      if (!items.length) {
+        body.innerHTML = '<tr><td colspan="6" class="muted">该年份区间内没有事件</td></tr>';
+        return;
+      }
+      body.innerHTML = items.map(e => `
+        <tr>
+          <td>${esc(e.year ?? '—')}</td>
+          <td>${esc(e.chapter)}</td>
+          <td><a href="#" class="tl-title" data-event="${esc(e.name)}">${esc(e.name)}</a></td>
+          <td>${esc(e.place || '—')}</td>
+          <td>${esc((e.participants || []).join('、') || '—')}</td>
+          <td class="muted">${esc(e.result || '—')}</td>
+        </tr>`).join('');
+    } catch (err) {
+      body.innerHTML = `<tr><td colspan="6" class="muted">${esc(err.message)}</td></tr>`;
+      $('events-hint').textContent = '事件列表加载失败。';
+    }
+  }
+
+  async function showEventDetail(eventName) {
+    const card = $('detail-card');
+    try {
+      const e = await apiGet(`/api/events/${encodeURIComponent(eventName)}`);
+      $('detail-title').textContent = e.name;
+      $('detail-meta').textContent =
+        `${e.year ?? '年份不详'}${e.year ? ' 年' : ''} · 第 ${e.chapter} 回 · ${e.place || '地点不详'}`;
+      const who = (e.participants || []).map(p => {
+        const name = typeof p === 'string' ? p : p.name;
+        const role = typeof p === 'string' ? '' : (p.role || '');
+        return `<a href="/person/${encodeURIComponent(name)}">${esc(name)}</a>${role ? '<span class="muted">（' + esc(role) + '）</span>' : ''}`;
+      }).join('、');
+      $('detail-result').innerHTML = `${who ? '<strong>参与者</strong>：' + who + '<br>' : ''}<strong>结果</strong>：${esc(e.result || '—')}`;
+      card.style.display = '';
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (err) {
+      card.style.display = '';
+      $('detail-title').textContent = '事件详情加载失败';
+      $('detail-meta').textContent = '';
+      $('detail-result').textContent = err.message;
+    }
+  }
+
+  // 事件名在时间轴与总览里都能点
+  document.addEventListener('click', ev => {
+    const link = ev.target.closest('[data-event]');
+    if (!link) return;
+    ev.preventDefault();
+    showEventDetail(link.dataset.event);
+  });
+
+  $('btn-timeline').onclick = () => { loadTimeline(); loadEvents(); };
+  $('name').addEventListener('keydown', e => { if (e.key === 'Enter') { loadTimeline(); loadEvents(); } });
+  $('year-from').addEventListener('keydown', e => { if (e.key === 'Enter') loadEvents(); });
+  $('year-to').addEventListener('keydown', e => { if (e.key === 'Enter') loadEvents(); });
+
+  loadPersonOptions().then(loadTimeline);
+  loadEvents();
+
+  // 支持 #event=桃园结义 直接打开某个事件详情（便于分享与答辩演示）
+  const deepEvent = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('event');
+  if (deepEvent) showEventDetail(deepEvent);
 </script>
 {% endblock %}
