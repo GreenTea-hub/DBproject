@@ -5,6 +5,9 @@
 禁止把这里的样例数据当作最终数据——真实数据由 P1 产出、P2 导入。
 """
 
+from collections import deque
+
+from graph.algo_fallback import widest_path
 from utils.serialize import graph_payload, node_to_dict
 
 PERSONS = [
@@ -170,16 +173,69 @@ def communities():
 
 
 def shortest_path(source, target, mode="shortest"):
+    """占位图上的路径。跳数用 BFS，加权用和正式接口相同的最弱环节。
+
+    只认直接边时，刘备到吕布会得到空路径，接口因此返回 404。
+    占位数据里他们隔着曹操，答辩点到两跳人物时也要能走出这条链。
+    """
+    if _find(source) is None or _find(target) is None:
+        return {"nodes": [], "length": -1, "mode": mode, "missing": True}
     if source == target:
-        if _find(source) is None:
+        return {"nodes": [source], "length": 0, "mode": mode, "cost": 0, "algorithm": "mock-bfs"}
+
+    edges = [(rel["source"], rel["target"], rel.get("weight", 50)) for rel in RELATIONS]
+    names = [person["name"] for person in PERSONS]
+    if mode == "weighted":
+        path, bottleneck = widest_path(names, edges, source, target)
+        if not path:
             return {"nodes": [], "length": -1, "mode": mode}
-        return {"nodes": [source], "length": 0, "mode": mode}
-    # 仅占位：真实实现由 P4 用 Cypher shortestPath 完成
+        strength = float(bottleneck)
+        cost = int(strength) if strength.is_integer() else round(strength, 4)
+        return {
+            "nodes": path,
+            "length": len(path) - 1,
+            "mode": mode,
+            "cost": cost,
+            "algorithm": "mock-widest-path",
+        }
+
+    path = _bfs_path(source, target)
+    if not path:
+        return {"nodes": [], "length": -1, "mode": mode}
+    return {
+        "nodes": path,
+        "length": len(path) - 1,
+        "mode": mode,
+        "cost": len(path) - 1,
+        "algorithm": "mock-bfs",
+    }
+
+
+def _bfs_path(source, target):
+    adjacent = {}
     for rel in RELATIONS:
-        pair = {rel["source"], rel["target"]}
-        if pair == {source, target}:
-            return {"nodes": [source, target], "length": 1, "mode": mode}
-    return {"nodes": [], "length": -1, "mode": mode}
+        adjacent.setdefault(rel["source"], set()).add(rel["target"])
+        adjacent.setdefault(rel["target"], set()).add(rel["source"])
+    previous = {source: None}
+    queue = deque([source])
+    while queue:
+        current = queue.popleft()
+        if current == target:
+            break
+        for other in adjacent.get(current, ()):
+            if other in previous:
+                continue
+            previous[other] = current
+            queue.append(other)
+    if target not in previous:
+        return None
+    path = []
+    cursor = target
+    while cursor is not None:
+        path.append(cursor)
+        cursor = previous[cursor]
+    path.reverse()
+    return path
 
 
 # ---------------------------------------------------------------- 写操作（仅占位用）
