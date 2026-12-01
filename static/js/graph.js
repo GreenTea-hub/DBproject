@@ -8,6 +8,7 @@
  *   renderPath(domId, pathData)        画最短路结果（端点加重）
  *   graphAction(domId, action)         工具栏动作，一般不用手动调
  *   disposeGraph(domId)                页面卸载时释放实例
+ *   graphMessage(domId, text)          在容器内显示提示（会先释放实例）
  */
 
 const FACTION_COLORS = { '魏': '#1f6fd0', '蜀': '#c0392b', '吴': '#1e8e5a', '群雄': '#7f8c8d' };
@@ -63,24 +64,28 @@ function _ensureToolbar(el, domId) {
 
 function _buildNodes(payload) {
   return (payload.nodes || []).map(n => {
-    const id = n.id || n.label || n.name;
+    // label 可能传字符串（显示名），也可能传对象（ECharts 标签配置），两种都要认
+    const rawLabel = n.label;
+    const displayName = (typeof rawLabel === 'string' && rawLabel) || n.name || n.id;
+    const labelCfg = (rawLabel && typeof rawLabel === 'object') ? rawLabel : {};
+    const id = n.id || displayName;
     const value = Number(n.value) || 1;
     const node = {
       id,
-      name: n.label || n.name || id,
+      name: displayName,
       category: n.category || '群雄',
       value,
       symbolSize: n.symbolSize || (16 + Math.min(26, value * 1.5)),
       itemStyle: n.itemStyle || {},
-      // 名字写在节点右侧并加白色描边，避免压在深色圆点上读不清
-      label: {
+      // 名字写在节点外侧并加白色描边，避免压在深色圆点上读不清
+      label: Object.assign({
         show: true,
         position: 'right',
         fontSize: 12,
         color: '#23272f',
         textBorderColor: 'rgba(255,255,255,.9)',
         textBorderWidth: 2,
-      },
+      }, labelCfg),
     };
     if (n.x !== undefined && n.y !== undefined) { node.x = n.x; node.y = n.y; }
     return node;
@@ -178,6 +183,11 @@ function renderGraph(domId, payload, opts = {}) {
 
   // 复用已有实例：只更新数据，保留用户的拖拽与缩放
   let chart = echarts.getInstanceByDom(el);
+  // 模板若用 innerHTML 覆盖过容器，原实例的画布已被移出文档，复用就会渲染到看不见的地方
+  if (chart && !chart.isDisposed() && chart.getDom() && !el.contains(chart.getDom())) {
+    chart.dispose();
+    chart = null;
+  }
   if (!chart || chart.isDisposed()) {
     el.innerHTML = '';
     chart = echarts.init(el, null, { renderer: 'canvas' });
@@ -223,12 +233,21 @@ function renderPath(domId, pathData) {
 
   const nodes = names.map((name, i) => ({
     id: name,
-    label: name,
     category: '群雄',
     value: 1,
     x: Math.round(padX + step * i),
     y,
     symbolSize: i === 0 || i === last ? 36 : 26,
+    // 标签摆在圆点外侧，终点放左边，避免跑出画布
+    label: {
+      show: true,
+      position: i === last && last > 0 ? 'left' : 'right',
+      fontSize: 13,
+      fontWeight: 600,
+      color: '#23272f',
+      textBorderColor: '#fff',
+      textBorderWidth: 3,
+    },
     itemStyle: i === 0
       ? { color: '#c0392b', borderColor: '#8e2a20', borderWidth: 2 }
       : (i === last ? { color: '#1f6fd0', borderColor: '#15508f', borderWidth: 2 } : {}),
@@ -279,4 +298,16 @@ function disposeGraph(domId) {
   const chart = _charts.get(domId);
   if (chart && !chart.isDisposed()) chart.dispose();
   _charts.delete(domId);
+}
+
+/**
+ * 在图表容器里显示一句提示（空结果、接口报错等）。
+ * 会先释放实例再改 DOM —— 直接写 innerHTML 会把画布移出文档，
+ * 下次渲染复用旧实例就会白屏。
+ */
+function graphMessage(domId, text) {
+  const el = document.getElementById(domId);
+  if (!el) return;
+  disposeGraph(domId);
+  el.innerHTML = `<p class="empty">${esc(text)}</p>`;
 }
