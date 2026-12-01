@@ -47,6 +47,12 @@ body {
 
 .footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px 0 32px; }
 
+/* 页脚服务状态灯 */
+.health { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; white-space: nowrap; cursor: help; }
+.health .dot { width: 7px; height: 7px; border-radius: 50%; background: #c7cbd1; flex: none; }
+.health .dot.ok { background: #2f9e5f; box-shadow: 0 0 0 2px rgba(47, 158, 95, .16); }
+.health .dot.bad { background: #c0392b; box-shadow: 0 0 0 2px rgba(192, 57, 43, .16); }
+
 h1 { font-size: 22px; margin: 0 0 16px; }
 h2 { font-size: 17px; margin: 24px 0 12px; }
 
