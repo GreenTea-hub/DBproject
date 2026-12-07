@@ -39,10 +39,10 @@
 | POST   | `/api/relations`                          | P2     | 新增关系                                                 |
 | DELETE | `/api/relations`                          | P2     | 删除关系（JSON 体传 source/target/type）                 |
 | POST   | `/api/persons/merge`                      | P2     | 合并重复人物（keep / drop）                              |
-| GET    | `/api/path?from=&to=&mode=`               | P4     | 最短路，mode=shortest / weighted                         |
-| GET    | `/api/stats/pagerank?limit=`              | P4     | 影响力排名                                               |
-| GET    | `/api/stats/communities`                  | P4     | 阵营社区发现                                             |
-| GET    | `/api/stats/smallworld?sample=`           | P4     | 小世界验证                                               |
+| GET    | `/api/path?from=&to=&mode=`               | P4     | 最短路；from/to 支持主名或别名，mode=shortest / weighted  |
+| GET    | `/api/stats/pagerank?limit=`              | P4     | 影响力排名，limit 1—100                                  |
+| GET    | `/api/stats/communities`                  | P4     | 阵营社区发现，返回社区与阵营一致率                       |
+| GET    | `/api/stats/smallworld?sample=`           | P4     | 小世界验证，sample 5—200                                 |
 
 ## 3. 参数约束
 
@@ -55,7 +55,9 @@
 | depth     | 1—3，默认 1                                    | 非整数返回 400；越界截断到区间内     |
 | types     | 逗号分隔，取值限 君臣/兄弟/敌对/亲族/师徒/同僚 | 非法值忽略；全部非法等价于不过滤     |
 | mode      | shortest / weighted                            | 其余返回 400                         |
-| from / to | 必须是已存在的人物名                           | 不存在返回 404「两人之间不存在路径」 |
+| from / to | 主名或别名；先精确匹配 `Person.name`，再查 `aliases` | 人物不存在 404「人物不存在」；别名歧义 400「人物名不唯一」 |
+| limit     | 1—100，默认 10                                 | 非整数返回 400；小于 1 按 1；超过 100 截断为 100 |
+| sample    | 5—200，默认 50                                 | 非整数返回 400；小于 5 按 5；超过 200 截断为 200 |
 
 > `name` 只接受**精确姓名**（与 Neo4j 的 `Person.name` 唯一约束一致）。
 > 别名检索是搜索参数 `q` 的能力：`/api/persons?q=玄德` 命中刘备，
@@ -65,7 +67,7 @@
 
 | HTTP | body.code | 场景 |
 |---|---|---|
-| 400 | 400 | 参数类型错误、页码/深度非法、faction 不在枚举内 |
+| 400 | 400 | 参数类型错误、页码/深度/limit/sample 非法、faction/mode 不在枚举内、人物名不唯一 |
 | 404 | 404 | 人物不存在、事件不存在、两人之间不存在路径 |
 | 500 | 500 | 未捕获异常；服务端日志有堆栈，响应不暴露内部细节 |
 
@@ -110,7 +112,112 @@
 > 会把关系压成 `(起点属性, 类型, 终点属性)` 三元组，关系属性丢失，接口层
 > 再 `dict()` 就会 500。
 
-## 5. 示例
+## 5. 算法接口返回（P4）
+
+### 5.1 `/api/path`
+
+```json
+{
+  "from": "刘备",
+  "to": "曹操",
+  "nodes": ["刘备", "曹操"],
+  "length": 1,
+  "mode": "weighted",
+  "cost": 90,
+  "relations": [
+    { "source": "刘备", "target": "曹操", "type": "敌对", "weight": 90 }
+  ],
+  "algorithm": "widest-path",
+  "graph": {
+    "nodes": [
+      { "id": "刘备", "label": "刘备", "category": "蜀", "value": 1 },
+      { "id": "曹操", "label": "曹操", "category": "魏", "value": 1 }
+    ],
+    "links": [
+      { "source": "刘备", "target": "曹操", "label": "敌对", "value": 90 }
+    ],
+    "categories": [{ "name": "蜀" }, { "name": "魏" }]
+  }
+}
+```
+
+- `from` / `to` 返回解析后的**主名**；传别名时也会归一化为主名；
+- `mode=shortest` 时 `cost` 等于跳数；`mode=weighted` 时 `cost` 是整条链
+  **最弱环节的关系强度**（不是权重之和，也不是 `101 - weight`）；
+- `relations` 与 `graph` 为前端画路径直接使用的结构；
+- `algorithm` 取 `cypher.shortestPath` / `widest-path`，同起终点为 `identity`；
+- 占位模式返回同一套字段，`algorithm` 为 `mock-bfs` / `mock-widest-path` / `identity`，
+  `cost` 来自 mock 关系权重，只用于前端联调，不能当作真实算法结论；
+- 人物不存在返回 404「人物不存在」，别名指向多人返回 400「人物名不唯一」，
+  两人不连通返回 404「两人之间不存在路径」。
+
+### 5.2 `/api/stats/pagerank`
+
+```json
+{
+  "items": [
+    { "rank": 1, "name": "曹操", "faction": "魏", "score": 53.0 }
+  ],
+  "total": 179,
+  "algorithm": "degree-centrality"
+}
+```
+
+- `algorithm` 为 `gds.pageRank` 或降级后的 `degree-centrality`；
+- `score` 是当前算法的得分，不保证跨环境可比；
+- `limit` 只截断 `items`，`total` 始终是全部人物数。
+
+### 5.3 `/api/stats/communities`
+
+```json
+{
+  "items": [
+    {
+      "community": 1,
+      "size": 57,
+      "faction_majority": "蜀",
+      "members": ["刘备", "关羽", "诸葛亮"]
+    }
+  ],
+  "total": 15,
+  "agreement": 0.838,
+  "algorithm": "label-propagation"
+}
+```
+
+- `algorithm` 为 `gds.louvain` 或降级后的 `label-propagation`；
+- `agreement` 是社区成员与其多数阵营一致的比例，仅用于和人工阵营对照，
+  不作为分社区的依据；
+- `community` 从 1 开始按规模降序编号，`members` 按姓名排序。
+
+### 5.4 `/api/stats/smallworld`
+
+```json
+{
+  "avg_path": 3.1762,
+  "clustering": 0.3686,
+  "sample": 10,
+  "nodes": 179,
+  "edges": 333,
+  "clustering_ratio": 17.7348,
+  "path_ratio": 0.8045,
+  "small_world_index": 22.0449,
+  "algorithm": "python-smallworld"
+}
+```
+
+- `sample` 是实际参与抽样的节点数，可能小于请求值（不超过节点总数）；
+- `clustering_ratio = C / C_random`，`path_ratio = L / L_random`，
+  `small_world_index = clustering_ratio / path_ratio`；
+- 小世界结论看两个比值，不要只看 `avg_path` 的绝对值。
+
+> 占位模式（`MOCK_DATA=1`）下，`/api/path` 已与真库字段对齐（包含别名解析、
+> `relations` 和 `graph`）；PageRank 只返回 `items(name/score) + algorithm`，
+> 社区发现只返回 `items(community/members) + algorithm`，小世界只返回
+> `avg_path/clustering/sample/mocked`。这些统计值只用于前端联调，
+> 不能拿 mock 数值做算法结论。
+
+## 6. 示例
 
 ```
 GET /api/persons/%E5%88%98%E5%A4%87/graph?depth=2&types=%E5%85%84%E5%BC%9F
@@ -144,7 +251,7 @@ GET /api/persons?q=%E7%8E%84%E5%BE%B7
 { "code": 404, "message": "人物不存在" }
 ```
 
-## 6. 变更记录
+## 7. 变更记录
 
 | 日期       | 变更                                                                                | 提出人 | 影响接口                                                   |
 | ---------- | ----------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------- |
@@ -152,3 +259,4 @@ GET /api/persons?q=%E7%8E%84%E5%BE%B7
 | 2026-11-26 | 修复 `/relations` 返回 500；明确关系项字段与 `chapter_count` 口径（出场回目数） | P1     | `/api/persons/<name>/relations`、`/api/persons/<name>` |
 | 2026-11-28 | 明确 `name` 只接受精确姓名、别名只用于 `q`；`/relations` 人物不存在改 404；`faction` 非法返回 400；子图 `types` 改为路径级过滤并补全节点 `value`（度） | P3     | `/api/persons`、`/api/persons/<name>`、`/api/persons/<name>/relations`、`/api/persons/<name>/graph` |
 | 2026-11-28 | 修复 Issue #3：`run_query` 改 `dict(record)` 保留 Relationship 原始对象，真库 `/relations` 不再 500；mock 合并按对象身份删除 drop，不再误删保留者；冒烟覆盖关系接口 | P3     | `/api/persons/<name>/relations`、`/api/persons/merge`（mock 模式） |
+| 2026-12-07 | 复核 P4 算法返回：补 `/api/path` 的 `cost` / `relations` / `graph` / `algorithm` 说明，补 PageRank、社区发现、小世界的字段和限制；mock 路径补别名与完整出图字段，并标注统计类 mock 仅用于联调 | P3     | `/api/path`、`/api/stats/pagerank`、`/api/stats/communities`、`/api/stats/smallworld` |
