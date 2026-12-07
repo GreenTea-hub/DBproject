@@ -11,11 +11,13 @@
 
 数据来源：data/factions.csv、persons.csv、relations.csv、events.csv
           （列定义见 data/README.md，格式由 P1 与 P2 在第 9 周共同定死）
-可选来源：data/build/chapters.csv（回目与标题）、data/build/mentions.csv（人物出现回目），
-          均由 P1 的 scripts/split_chapters.py 与 scripts/extract_mentions.py 生成。
-          缺失时不影响导入，但 Chapter 只有事件涉及的几十回、且标题为空。
+必需来源：data/build/chapters.csv（120 回回目与标题）、data/build/mentions.csv（每回每人次数），
+          由 P1 的 scripts/split_chapters.py 与 scripts/extract_mentions.py 生成。
+          两者缺失时直接失败：只靠 events.csv 反推 Chapter 会漏掉没有事件的回目，
+          标题也只能是空串（120 回只剩几十回、title 全空）。
+          生成方式：python scripts/split_chapters.py && python scripts/extract_mentions.py
 
-退出码：0 正常；1 数据不一致或对账未通过（便于 CI / build_graph.py 判断）
+退出码：0 正常；1 数据缺失、数据不一致或 CSV 与库对账未通过（便于 CI / build_graph.py 判断）
 """
 
 import argparse
@@ -38,6 +40,7 @@ BUILD = DATA / "build"
 SCHEMA = ROOT / "graph" / "schema.cypher"
 
 BATCH = 500
+EXPECT_CHAPTERS = 120
 
 
 # ---------------------------------------------------------------- 工具
@@ -46,8 +49,32 @@ def read_csv(name):
     path = DATA / name
     if not path.exists():
         sys.exit(f"[错误] 缺少数据文件：{path}")
+    return _read_rows(path)
+
+
+def read_build_csv(name):
+    """读取 data/build 下的中间产物；缺失即失败，不允许静默导入残缺图。
+
+    这两个文件不入仓库（见 .gitignore），克隆后必须先用 P1 的脚本从 data/raw 生成。
+    早期实现缺失时只打印一行就继续，导致 120 回只剩事件涉及的几十回、标题全为空，
+    而退出码仍是 0，部署时完全看不出问题。
+    """
+    path = BUILD / name
+    if not path.exists():
+        sys.exit(
+            f"[错误] 缺少 {path.relative_to(ROOT)}，无法导入完整的 120 回。\n"
+            "  该文件由 P1 的脚本从 data/raw 生成，请按顺序执行：\n"
+            "    python scripts/split_chapters.py       # 产出 data/build/chapters.csv\n"
+            "    python scripts/extract_mentions.py     # 产出 data/build/mentions.csv\n"
+            "  data/raw 不在仓库里，需要先从群共享目录取得原文 sanguo_full.txt。"
+        )
+    return _read_rows(path)
+
+
+def _read_rows(path):
     with path.open(encoding="utf-8-sig", newline="") as f:
-        return [{(k or "").strip(): (v or "").strip() for k, v in row.items()} for row in csv.DictReader(f)]
+        return [{(k or "").strip(): (v or "").strip() for k, v in row.items()}
+                for row in csv.DictReader(f)]
 
 
 def to_int(value, default=None):
@@ -113,6 +140,7 @@ def load_factions(session, rows):
         rows=rows,
     ).consume()
     print(f"[faction] {len(rows)} 个阵营")
+    return len(rows)
 
 
 def load_persons(session, rows, known_factions=None):
@@ -159,6 +187,7 @@ def load_persons(session, rows, known_factions=None):
             rows=chunk,
         ).consume()
     print(f"[person] {len(payload)} 人")
+    return len(payload)
 
 
 def normalize_pair(source, target):
@@ -240,6 +269,72 @@ def load_relations(session, rows, valid_persons):
         ).consume()
     print(f"[relation] 输入 {len(rows)} 行 → 去重后 {len(payload)} 条"
           f"（重复 {duplicates}，缺人物 {skipped_missing}，非法类型 {skipped_type}，空行 {skipped_empty}）")
+    return len(payload)
+
+
+def prepare_chapters(rows):
+    """校验 chapters.csv 并整理成可写入的 payload；不合格直接退出。
+
+    与写库分开：任何 build 数据有问题时，库里不该出现“导了一半”的状态。
+    """
+    payload = []
+    seen = set()
+    duplicated = []
+    empty_title = []
+    out_of_range = []
+    for r in rows:
+        no = to_int(r.get("no"))
+        if no is None or not 1 <= no <= EXPECT_CHAPTERS:
+            out_of_range.append(r.get("no"))
+            continue
+        if no in seen:
+            duplicated.append(no)
+            continue
+        seen.add(no)
+        title = (r.get("title") or "").strip()
+        if not title:
+            empty_title.append(no)
+        payload.append({
+            "no": no,
+            "title": title,
+            "chars": to_int(r.get("chars"), 0),
+            "paragraphs": to_int(r.get("paragraphs"), 0),
+        })
+
+    problems = []
+    if duplicated:
+        problems.append(f"重复回目号：{sorted(duplicated)}")
+    if out_of_range:
+        problems.append(f"回目号不在 1—{EXPECT_CHAPTERS}：{out_of_range}")
+    if empty_title:
+        problems.append(f"标题为空：{sorted(empty_title)}（检查 split_chapters.py 的回目正则）")
+    if len(payload) != EXPECT_CHAPTERS:
+        problems.append(f"有效回目 {len(payload)} 条，应为 {EXPECT_CHAPTERS} 条")
+    missing = sorted(set(range(1, EXPECT_CHAPTERS + 1)) - seen)
+    if missing:
+        problems.append(f"缺回目：{missing}")
+    if problems:
+        sys.exit("[错误] data/build/chapters.csv 不合格：\n  " + "\n  ".join(problems))
+    return payload
+
+
+def load_chapters(session, payload):
+    """Chapter 全量导入：data/build/chapters.csv → 120 个节点，带回目标题。
+
+    必须在 load_events 之前执行。事件只覆盖有事件的回目（本项目约 70 回），
+    靠事件反推会漏掉其余回目，且 ON CREATE 只能写空标题。
+    """
+    for chunk in batched(payload):
+        session.run(
+            """
+            UNWIND $rows AS row
+            MERGE (c:Chapter {no: row.no})
+            SET c.title = row.title, c.chars = row.chars, c.paragraphs = row.paragraphs
+            """,
+            rows=chunk,
+        ).consume()
+    print(f"[chapter] {len(payload)} 回，标题齐全")
+    return len(payload)
 
 
 def load_events(session, rows, valid_persons):
@@ -276,12 +371,10 @@ def load_events(session, rows, valid_persons):
         })
     if missing:
         sys.exit("[错误] events.csv 的参与者不在词典中（先跑 extract_mentions.py --validate）：\n  "
-                 + "\n  ".join(missing[:10]))
+                 + "\n  ".join(sorted(missing)[:10]))
 
     if bad_chapter:
         print(f"[警告] {bad_chapter} 个事件的回目号不在 1—120 内，请核对 events.csv")
-    if missing:
-        print(f"[警告] 事件参与者不在 persons.csv 中，已跳过：{'、'.join(sorted(missing))}")
 
     for chunk in batched(events):
         session.run(
@@ -292,7 +385,6 @@ def load_events(session, rows, valid_persons):
             WITH e, row
             FOREACH (_ IN CASE WHEN row.chapter IS NULL THEN [] ELSE [1] END |
                 MERGE (c:Chapter {no: row.chapter})
-                ON CREATE SET c.title = ''
                 MERGE (e)-[:IN_CHAPTER]->(c)
             )
             FOREACH (_ IN CASE WHEN row.place = '' THEN [] ELSE [1] END |
@@ -310,23 +402,59 @@ def load_events(session, rows, valid_persons):
             rows=chunk,
         ).consume()
     print(f"[event] {len(events)} 个事件")
+    return len(events)
 
 
-def load_appears_in(session):
-    """APPEARS_IN：读取 P1 产出的 data/build/mentions.csv（回目,人物,次数）。"""
-    path = BUILD / "mentions.csv"
-    if not path.exists():
-        print("[appears_in] 跳过（未找到 data/build/mentions.csv，先跑 extract_mentions.py）")
-        return 0
-    with path.open(encoding="utf-8-sig", newline="") as f:
-        rows = [{
-            "chapter": to_int(r.get("chapter")),
-            "person": (r.get("person") or "").strip(),
-            "count": to_int(r.get("count"), 0),
-        } for r in csv.DictReader(f)]
-    rows = [r for r in rows if r["chapter"] is not None and r["person"]]
+def prepare_appears_in(rows, valid_persons):
+    """校验 mentions.csv 并整理成 payload；不合格直接退出，不写库。"""
+    payload = []
+    seen = set()
+    unknown = set()
+    bad_chapter = 0
+    duplicates = 0
+    negative = 0
 
-    for chunk in batched(rows):
+    for r in rows:
+        chapter = to_int(r.get("chapter"))
+        person = (r.get("person") or "").strip()
+        if not person:
+            continue
+        if chapter is None or not 1 <= chapter <= EXPECT_CHAPTERS:
+            bad_chapter += 1
+            continue
+        if person not in valid_persons:
+            unknown.add(person)
+            continue
+        if (chapter, person) in seen:
+            duplicates += 1
+            continue
+        seen.add((chapter, person))
+        count = to_int(r.get("count"), 0)
+        if count < 0:
+            count, negative = 0, negative + 1
+        payload.append({"chapter": chapter, "person": person, "count": count})
+
+    if unknown:
+        sys.exit("[错误] mentions.csv 引用了 persons.csv 中不存在的人物：\n  "
+                 + "、".join(sorted(unknown)))
+    if bad_chapter:
+        print(f"[警告] {bad_chapter} 行 mentions.csv 的回目号不在 1—{EXPECT_CHAPTERS} 内，已跳过")
+    if duplicates:
+        print(f"[警告] {duplicates} 行 mentions.csv 重复（同一回同一人），已合并")
+    if negative:
+        print(f"[警告] {negative} 行 count 为负，已按 0 处理")
+    if not payload:
+        sys.exit("[错误] mentions.csv 没有有效数据行，APPEARS_IN 会全部缺失")
+    return payload
+
+
+def load_appears_in(session, payload):
+    """APPEARS_IN：人物在各回出现次数。
+
+    mentions.csv 与 chapters.csv 都属于必需输入：缺失时直接失败，
+    不再“跳过并返回 0”，否则人物出场回目数会全部变成 0，页面与算法都静默失真。
+    """
+    for chunk in batched(payload):
         session.run(
             """
             UNWIND $rows AS row
@@ -337,8 +465,8 @@ def load_appears_in(session):
             """,
             rows=chunk,
         ).consume()
-    print(f"[appears_in] {len(rows)} 条出现记录")
-    return len(rows)
+    print(f"[appears_in] {len(payload)} 条出现记录")
+    return len(payload)
 
 
 # ---------------------------------------------------------------- 核对
@@ -365,8 +493,16 @@ WHERE np.faction IS NULL OR np.faction = ''
 WITH persons, factions, events, chapters, relations, isolated, reversed, count(np) AS no_faction
 OPTIONAL MATCH (ee:Event)
 WHERE NOT (ee)<-[:PARTICIPATED_IN]-()
+WITH persons, factions, events, chapters, relations, isolated, reversed, no_faction,
+     count(ee) AS empty_events
+OPTIONAL MATCH (ct:Chapter)
+WHERE ct.title IS NULL OR trim(ct.title) = ''
+WITH persons, factions, events, chapters, relations, isolated, reversed, no_faction,
+     empty_events, count(ct) AS chapters_without_title
+OPTIONAL MATCH ()-[ai:APPEARS_IN]->()
 RETURN persons, factions, events, chapters, relations, isolated,
-       reversed, no_faction, count(ee) AS empty_events
+       reversed, no_faction, empty_events, chapters_without_title,
+       count(ai) AS appears_in
 """
 
 
@@ -389,7 +525,50 @@ def check(session):
     print(f"  反向关系边       {row['reversed']}（应为 0，非 0 说明数据绕过了导入脚本）")
     print(f"  缺阵营人物       {row['no_faction']}")
     print(f"  无参与者事件     {row['empty_events']}")
+    print(f"  APPEARS_IN       {row['appears_in']}")
+    print(f"  空标题章节       {row['chapters_without_title']}（应为 0，非 0 说明没导入 chapters.csv）")
     return dict(row)
+
+
+def reconcile(actual, expected):
+    """CSV 预期行数与库内实际数量逐项对账；任何一项不符都让导入失败。
+
+    只打印统计数字不够：旧的 main() 无论对账结果如何都返回 0，
+    build_graph.py 与 CI 因此无法发现“少导了 50 回”这类问题。
+    """
+    print("\n[对账] CSV → Neo4j")
+    items = [
+        ("Person", "persons"),
+        ("Faction", "factions"),
+        ("Chapter", "chapters"),
+        ("Event", "events"),
+        ("RELATED_TO", "relations"),
+        ("APPEARS_IN", "appears_in"),
+    ]
+    ok = True
+    for label, key in items:
+        exp = expected.get(key, 0)
+        got = actual.get(key, 0)
+        flag = "✓" if exp == got else "✗"
+        if exp != got:
+            ok = False
+        print(f"  {flag} {label:<12} CSV {exp:>5} / 库 {got:>5}")
+
+    if actual.get("chapters_without_title"):
+        ok = False
+        print(f"  ✗ 空标题章节   {actual['chapters_without_title']}（应为 0）")
+    if actual.get("reversed"):
+        print(f"  ! 反向关系边   {actual['reversed']}（应重建库，增量导入不会改方向）")
+    if actual.get("no_faction"):
+        print(f"  ! 缺阵营人物   {actual['no_faction']}")
+    if actual.get("empty_events"):
+        print(f"  ! 无参与者事件 {actual['empty_events']}")
+
+    if ok:
+        print("[对账] 通过")
+    else:
+        print("[对账] 未通过：库内数量与 CSV 不一致，退出码 1")
+    return ok
 
 
 # ---------------------------------------------------------------- 主流程
@@ -401,14 +580,27 @@ def main():
     args = parser.parse_args()
 
     driver = driver_from_env()
-    exit_code = 0
     try:
         with driver.session() as session:
             session.run("RETURN 1").consume()
             print("[连接] Neo4j OK")
 
             if args.check:
-                return 0 if check(session) else 1
+                result = check(session)
+                if not result or not result["persons"]:
+                    print("[check] 未通过：库为空或未导入，退出码 1")
+                    return 1
+                if result["chapters"] != EXPECT_CHAPTERS:
+                    print(f"[check] 未通过：Chapter {result['chapters']} 回，应为 {EXPECT_CHAPTERS} 回"
+                          "（重新执行 build_graph.py 导入 chapters.csv），退出码 1")
+                    return 1
+                if result["chapters_without_title"]:
+                    print("[check] 未通过：存在空标题章节，请重新导入 chapters.csv，退出码 1")
+                    return 1
+                if not result["appears_in"]:
+                    print("[check] 未通过：APPEARS_IN 为 0，请检查 data/build/mentions.csv，退出码 1")
+                    return 1
+                return 0
 
             if args.schema:
                 apply_schema(session)
@@ -416,23 +608,39 @@ def main():
 
             factions = read_csv("factions.csv")
             persons = read_csv("persons.csv")
-            relations = read_csv("relations.csv")
-            events = read_csv("events.csv")
-            known = {p["name"] for p in persons}
+            valid_persons = {r["name"] for r in persons if r.get("name")}
+            faction_names = {f["name"] for f in factions if f.get("name")}
+
+            # 先把全部输入读完并校验，再动库：
+            # 缺文件或数据不合格时，库里不该出现“导了一半”的状态
+            relation_rows = read_csv("relations.csv")
+            event_rows = read_csv("events.csv")
+            chapter_payload = prepare_chapters(read_build_csv("chapters.csv"))
+            mention_payload = prepare_appears_in(read_build_csv("mentions.csv"), valid_persons)
 
             apply_schema(session)
-            factions = read_csv("factions.csv")
-            persons = read_csv("persons.csv")
-            valid_persons = {r["name"] for r in persons if r.get("name")}
             load_factions(session, factions)
-            load_persons(session, persons, {f["name"] for f in factions})
-            load_relations(session, read_csv("relations.csv"), valid_persons)
-            load_events(session, read_csv("events.csv"), valid_persons)
-            load_appears_in(session)
-            check(session)
+            n_persons = load_persons(session, persons, faction_names)
+            n_relations = load_relations(session, relation_rows, valid_persons)
+            n_chapters = load_chapters(session, chapter_payload)
+            n_events = load_events(session, event_rows, valid_persons)
+            n_appears = load_appears_in(session, mention_payload)
+
+            result = check(session)
+            if not result:
+                return 1
+
+            expected = {
+                "persons": n_persons,
+                "factions": len(faction_names | {p.get("faction") or "群雄" for p in persons}),
+                "chapters": n_chapters,
+                "events": n_events,
+                "relations": n_relations,
+                "appears_in": n_appears,
+            }
+            return 0 if reconcile(result, expected) else 1
     finally:
         driver.close()
-    return exit_code
 
 
 if __name__ == "__main__":

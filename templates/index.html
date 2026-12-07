@@ -64,12 +64,31 @@
     }
   }
 
+  // 首页默认展示的人物。题库若换成别的名著、或该人物被合并改名，
+  // 这里会因为 404 直接开天窗，所以失败时退回列表第一位。
+  const DEFAULT_PERSON = '刘备';
+
+  async function pickDefaultPerson() {
+    try {
+      await apiGet(`/api/persons/${encodeURIComponent(DEFAULT_PERSON)}`);
+      return DEFAULT_PERSON;
+    } catch (err) {
+      const data = await apiGet('/api/persons', { size: 1 });
+      const first = (data.items || [])[0];
+      if (!first) throw new Error('图谱中暂无人物数据');
+      return first.name;
+    }
+  }
+
   async function loadDefaultGraph() {
     try {
-      const data = await apiGet('/api/persons/刘备/graph', { depth: 2 });
-      renderGraph('graph', data, { onNodeClick: name => location.href = `/person/${encodeURIComponent(name)}` });
+      const name = await pickDefaultPerson();
+      // 真库下刘备有 49 条直接关系，二跳会膨胀到上百节点、投影上看不清；
+      // 首页固定一跳，需要更多层级时进人物页用深度选择器展开。
+      const data = await apiGet(`/api/persons/${encodeURIComponent(name)}/graph`, { depth: 1 });
+      renderGraph('graph', data, { hubId: name, onNodeClick: name => location.href = `/person/${encodeURIComponent(name)}` });
     } catch (err) {
-      document.getElementById('graph').innerHTML = `<p class="empty">${esc(err.message)}</p>`;
+      graphMessage('graph', err.message);
     }
   }
 

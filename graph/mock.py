@@ -5,6 +5,9 @@
 禁止把这里的样例数据当作最终数据——真实数据由 P1 产出、P2 导入。
 """
 
+from collections import deque
+
+from graph.algo_fallback import widest_path
 from utils.serialize import graph_payload, node_to_dict
 
 PERSONS = [
@@ -169,17 +172,123 @@ def communities():
     return [{"community": i, "members": members} for i, members in enumerate(groups.values(), 1)]
 
 
-def shortest_path(source, target, mode="shortest"):
-    if source == target:
-        if _find(source) is None:
-            return {"nodes": [], "length": -1, "mode": mode}
-        return {"nodes": [source], "length": 0, "mode": mode}
-    # 仅占位：真实实现由 P4 用 Cypher shortestPath 完成
+def _resolve_name(label):
+    """按主名精确查找，找不到再按别名解析；歧义返回名单。"""
+    person = _find(label)
+    if person is not None:
+        return person["name"]
+    names = sorted({p["name"] for p in PERSONS if label in (p.get("aliases") or [])})
+    if not names:
+        return None
+    return names[0] if len(names) == 1 else names
+
+
+def _path_relations(path):
+    """取路径相邻两人之间权重最高的一条关系，供前端画边。"""
+    best = {}
     for rel in RELATIONS:
-        pair = {rel["source"], rel["target"]}
-        if pair == {source, target}:
-            return {"nodes": [source, target], "length": 1, "mode": mode}
-    return {"nodes": [], "length": -1, "mode": mode}
+        key = tuple(sorted((rel["source"], rel["target"])))
+        current = best.get(key)
+        if current is None or rel.get("weight", 0) > current.get("weight", 0):
+            best[key] = rel
+    relations = []
+    for left, right in zip(path, path[1:]):
+        rel = best.get(tuple(sorted((left, right))))
+        if rel is None:
+            continue
+        relations.append({
+            "source": left,
+            "target": right,
+            "type": rel.get("type") or "",
+            "weight": int(rel.get("weight", 1)),
+        })
+    return relations
+
+
+def _path_payload(source, target, mode, path, cost, algorithm):
+    """与真库 /api/path 保持同一套字段，mock 联调不需要前端分支。"""
+    factions = {p["name"]: p["faction"] for p in PERSONS}
+    relations = _path_relations(path)
+    nodes = [
+        {"id": name, "label": name, "category": factions.get(name, "群雄"), "value": 1}
+        for name in path
+    ]
+    links = [
+        {"source": rel["source"], "target": rel["target"],
+         "label": rel["type"], "value": rel["weight"]}
+        for rel in relations
+    ]
+    return {
+        "from": source,
+        "to": target,
+        "nodes": path,
+        "length": max(len(path) - 1, 0),
+        "mode": mode,
+        "cost": cost,
+        "relations": relations,
+        "algorithm": algorithm,
+        "graph": graph_payload(nodes, links),
+    }
+
+
+def shortest_path(source, target, mode="shortest"):
+    """占位图上的路径。跳数用 BFS，加权用和正式接口相同的最弱环节。
+
+    别名解析与真库一致：先主名，再别名；歧义返回 ambiguous，接口层转 400。
+    BFS 支持多跳，刘备到吕布会走 刘备—曹操—吕布；只有图上确实不连通才返回 404。
+    """
+    resolved_source = _resolve_name(source)
+    resolved_target = _resolve_name(target)
+    if isinstance(resolved_source, list) or isinstance(resolved_target, list):
+        return {"nodes": [], "length": -1, "mode": mode, "ambiguous": True}
+    if resolved_source is None or resolved_target is None:
+        return {"nodes": [], "length": -1, "mode": mode, "missing": True}
+    source, target = resolved_source, resolved_target
+
+    if source == target:
+        return _path_payload(source, target, mode, [source], 0, "identity")
+
+    edges = [(rel["source"], rel["target"], rel.get("weight", 50)) for rel in RELATIONS]
+    names = [person["name"] for person in PERSONS]
+    if mode == "weighted":
+        path, bottleneck = widest_path(names, edges, source, target)
+        if not path:
+            return {"nodes": [], "length": -1, "mode": mode}
+        strength = float(bottleneck)
+        cost = int(strength) if strength.is_integer() else round(strength, 4)
+        return _path_payload(source, target, mode, path, cost, "mock-widest-path")
+
+    path = _bfs_path(source, target)
+    if not path:
+        return {"nodes": [], "length": -1, "mode": mode}
+    return _path_payload(source, target, mode, path, len(path) - 1, "mock-bfs")
+
+
+def _bfs_path(source, target):
+    adjacent = {}
+    for rel in RELATIONS:
+        adjacent.setdefault(rel["source"], set()).add(rel["target"])
+        adjacent.setdefault(rel["target"], set()).add(rel["source"])
+    previous = {source: None}
+    queue = deque([source])
+    while queue:
+        current = queue.popleft()
+        if current == target:
+            break
+        for other in adjacent.get(current, ()):
+            if other in previous:
+                continue
+            previous[other] = current
+            queue.append(other)
+    if target not in previous:
+        return None
+    path = []
+    cursor = target
+    while cursor is not None:
+        path.append(cursor)
+        cursor = previous[cursor]
+    path.reverse()
+    return path
 
 
 # ---------------------------------------------------------------- 写操作（仅占位用）

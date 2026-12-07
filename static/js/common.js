@@ -44,3 +44,48 @@ function tagHtml(faction) {
 function queryParam(name) {
   return new URLSearchParams(window.location.search).get(name);
 }
+
+/**
+ * 分页取全：契约里 size 上限是 100（utils/validators.parse_page），
+ * 人物 179 人、事件 83 条时单页取不全；直接传 size=500 会被静默截成 100，
+ * 所以候选列表这类"要全量"的场景必须循环翻页。
+ *
+ * 返回 {items, total}，与接口的数据体形状一致，可直接替换 apiGet 的调用点。
+ */
+async function apiGetAllPages(path, params = {}, pageSize = 100) {
+  const first = await apiGet(path, { ...params, size: pageSize, page: 1 });
+  const items = [...(first.items || [])];
+  const total = Number(first.total) || items.length;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  for (let p = 2; p <= pages; p++) {
+    const next = await apiGet(path, { ...params, size: pageSize, page: p });
+    const batch = next.items || [];
+    if (!batch.length) break;          // 防御：返回空页就停，避免死循环
+    items.push(...batch);
+  }
+  return { items, total };
+}
+
+/**
+ * 页脚服务状态灯：调用 /api/health（契约里唯一原本没有页面入口的接口）。
+ * 失败不抛错、不打扰用户，只是把灯变红。
+ */
+async function checkHealth() {
+  const box = document.getElementById('health');
+  if (!box) return;
+  const dot = box.querySelector('.dot');
+  const text = box.querySelector('.health-text');
+  try {
+    const data = await apiGet('/api/health');
+    const service = (data && data.service) || 'sanguo-graph';
+    dot.className = 'dot ok';
+    text.textContent = '服务正常';
+    box.title = `服务：${service}${data && data.mock ? '（演示数据模式）' : '（已连接图数据库）'}`;
+  } catch (err) {
+    dot.className = 'dot bad';
+    text.textContent = '服务异常';
+    box.title = err.message || '健康检查失败';
+  }
+}
+
+document.addEventListener('DOMContentLoaded', checkHealth);

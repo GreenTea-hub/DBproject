@@ -4,27 +4,45 @@
 {% block content %}
 <h1>关系路径探索</h1>
 <div class="card">
-  <div class="row">
-    <input type="text" id="from" placeholder="起点，如 刘备" value="刘备">
-    <span class="muted">→</span>
-    <input type="text" id="to" placeholder="终点，如 曹操" value="曹操">
-    <select id="mode">
-      <option value="shortest">最少跳数</option>
-      <option value="weighted">关系最强（加权）</option>
-    </select>
+  <div class="row" style="align-items:flex-end;gap:12px;">
+    <div class="field" style="flex:1;min-width:160px;">
+      <label for="from">起点</label>
+      <input type="text" id="from" list="persons-dl" placeholder="如 刘备" value="刘备" autocomplete="off">
+    </div>
+    <span class="muted" style="padding-bottom:10px;">→</span>
+    <div class="field" style="flex:1;min-width:160px;">
+      <label for="to">终点</label>
+      <input type="text" id="to" list="persons-dl" placeholder="如 曹操" value="曹操" autocomplete="off">
+    </div>
+    <div class="field" style="width:170px;">
+      <label for="mode">路径偏好</label>
+      <select id="mode">
+        <option value="shortest">最少跳数</option>
+        <option value="weighted">关系最强（加权）</option>
+      </select>
+    </div>
     <button id="btn-path">查找路径</button>
   </div>
-  <p class="muted" id="result"></p>
+  <datalist id="persons-dl"></datalist>
+  <p class="muted" id="result" style="margin:12px 0 0;"></p>
 </div>
-<div class="chart" id="graph" style="margin-top:16px;"></div>
+<div class="chart path-chart" id="graph" style="margin-top:16px;"></div>
 {% endblock %}
 
 {% block scripts %}
 <script>
+  async function loadPersonOptions() {
+    try {
+      const data = await apiGet('/api/persons', { size: 100 });
+      document.getElementById('persons-dl').innerHTML = (data.items || [])
+        .map(p => `<option value="${esc(p.name)}">${esc(p.faction || '群雄')} · ${esc(p.role || '—')}</option>`)
+        .join('');
+    } catch (err) { /* 下拉只是辅助输入，失败不阻断查询 */ }
+  }
+
   async function findPath() {
     const from = document.getElementById('from').value.trim();
     const to = document.getElementById('to').value.trim();
-    const box = document.getElementById('graph');
     const result = document.getElementById('result');
     if (!from || !to) { result.textContent = '请填写起点和终点'; return; }
 
@@ -33,8 +51,8 @@
       const data = await apiGet('/api/path', { from, to, mode: document.getElementById('mode').value });
       const nodes = data.nodes || [];
       if (nodes.length < 2) {
-        result.textContent = '没有找到连通路径，两人之间可能不存在关系链路';
-        box.innerHTML = '<p class="empty">没有可展示的路径</p>';
+        result.textContent = '没有找到连通路径。可以先到首页的关系图确认两人是否连通，或换一个终点试试。';
+        graphMessage('graph', '没有可展示的路径');
         return;
       }
       const chain = nodes.join(' → ');
@@ -42,14 +60,18 @@
       result.innerHTML = `路径长度 <strong>${esc(data.length ?? nodes.length - 1)}</strong> 跳${cost}：${esc(chain)}`;
       renderPath('graph', data);
     } catch (err) {
-      result.textContent = err.message;
-      box.innerHTML = `<p class="empty">${esc(err.message)}</p>`;
+      result.textContent = /不存在路径/.test(err.message)
+        ? '两人之间不存在关系链路。当前演示数据集只包含 8 位人物，可先用首页关系图确认连通性。'
+        : err.message;
+      graphMessage('graph', '没有可展示的路径');
     }
   }
 
   document.getElementById('btn-path').onclick = findPath;
   document.getElementById('from').addEventListener('keydown', e => { if (e.key === 'Enter') findPath(); });
   document.getElementById('to').addEventListener('keydown', e => { if (e.key === 'Enter') findPath(); });
+
+  loadPersonOptions();
   findPath();
 </script>
 {% endblock %}
