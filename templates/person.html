@@ -67,7 +67,8 @@
         body.innerHTML = '<tr><td colspan="4" class="muted">暂无关系记录</td></tr>';
         return;
       }
-      // 接口字段：source / target / type / weight / evidence（见 docs/api.md）
+      // 契约字段：source / target / label（关系类型）/ value（权重）/ evidence，
+      // 见 docs/api.md；早期版本曾用 type / weight，这里两种都兼容。
       body.innerHTML = data.items.map(r => {
         const other = r.source === personName ? r.target : r.source;
         const type = r.type ?? r.label ?? '—';
@@ -92,7 +93,7 @@
         types: document.getElementById('types').value,
       });
       if (!data.nodes.length) { box.innerHTML = '<p class="empty">该深度下没有可展示的邻居</p>'; return; }
-      renderGraph('graph', data, { onNodeClick: name => location.href = `/person/${encodeURIComponent(name)}` });
+      renderGraph('graph', data, { hubId: personName, onNodeClick: name => location.href = `/person/${encodeURIComponent(name)}` });
     } catch (err) {
       box.innerHTML = `<p class="empty">${esc(err.message)}</p>`;
     }
