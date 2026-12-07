@@ -44,3 +44,27 @@ function tagHtml(faction) {
 function queryParam(name) {
   return new URLSearchParams(window.location.search).get(name);
 }
+
+/**
+ * 页脚服务状态灯：调用 /api/health（契约里唯一原本没有页面入口的接口）。
+ * 失败不抛错、不打扰用户，只是把灯变红。
+ */
+async function checkHealth() {
+  const box = document.getElementById('health');
+  if (!box) return;
+  const dot = box.querySelector('.dot');
+  const text = box.querySelector('.health-text');
+  try {
+    const data = await apiGet('/api/health');
+    const service = (data && data.service) || 'sanguo-graph';
+    dot.className = 'dot ok';
+    text.textContent = '服务正常';
+    box.title = `服务：${service}${data && data.mock ? '（演示数据模式）' : '（已连接图数据库）'}`;
+  } catch (err) {
+    dot.className = 'dot bad';
+    text.textContent = '服务异常';
+    box.title = err.message || '健康检查失败';
+  }
+}
+
+document.addEventListener('DOMContentLoaded', checkHealth);
