@@ -9,6 +9,8 @@
 | [deploy.md](deploy.md) | P5 | 部署踩坑记录（正式步骤见 `deploy/README.md`） |
 | [changelog.md](changelog.md) | 当周合并负责人 | 每周一行变更摘要 |
 | [contribution.md](contribution.md) | 全体 | 每周贡献记录，组内自评依据 |
+| [qa.md](qa.md) | P1 | 数据类题库（答辩随机抽问用，含追问答法） |
+| [talk.md](talk.md) | P1 | 数据章节 2 分钟讲稿 + 技术分享复盘 |
 
 写作约定：
 
