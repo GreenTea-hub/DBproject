@@ -3,6 +3,7 @@
 
 {% block content %}
 <h1>数据管理</h1>
+<p class="muted" style="margin:0 0 12px;">直接写库，操作立即生效。所有人物输入框都有候选列表：<span id="persons-hint">正在加载候选…</span></p>
 <datalist id="persons-dl"></datalist>
 
 <div class="grid" style="grid-template-columns: 1fr 340px;">
@@ -242,10 +243,12 @@
   /** 写操作后刷新人物下拉（新增/删除/合并都会改名单） */
   async function loadPersonOptions() {
     try {
-      const data = await apiGet('/api/persons', { size: 100 });
+      // 库里 179 人，超过单页上限 100，必须翻页取全，否则候选缺人
+      const data = await apiGetAllPages('/api/persons');
       $('persons-dl').innerHTML = (data.items || [])
         .map(p => `<option value="${esc(p.name)}">${esc(p.faction || '群雄')} · ${esc(p.role || '—')}</option>`)
         .join('');
+      $('persons-hint').textContent = `共 ${data.total} 人可选`;
     } catch (err) { /* 下拉失败不阻断操作 */ }
   }
 
