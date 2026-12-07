@@ -12,6 +12,7 @@
 | [qa.md](qa.md) | P1 | 数据类题库（答辩随机抽问用，含追问答法） |
 | [talk.md](talk.md) | P1 | 数据章节 2 分钟讲稿 + 技术分享复盘 |
 | [deploy-log.md](deploy-log.md) | P1 | 干净虚拟机部署实测与踩坑（2026-12-07，Ubuntu 24.04 / 2C 1.9G） |
+| [data-profile.html](data-profile.html) | P1 | 数据画像：阵营矩阵、类型分布、Top12 关系数、事件年代分布（`scripts/data_profile.py` 生成） |
 
 写作约定：
 
