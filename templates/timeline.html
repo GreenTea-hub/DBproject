@@ -24,9 +24,16 @@
   <p class="muted" id="hint" style="margin:10px 0 0;">按回车或点按钮查询；人物名需与数据库一致，别名请用首页搜索。</p>
 </div>
 
-<div class="card" style="margin-top:16px;">
-  <h2 style="margin-top:0;">生平时间线</h2>
-  <ul class="tl" id="tl"><li class="tl-item"><span class="muted">加载中…</span></li></ul>
+<div class="grid" style="grid-template-columns: 1fr 380px; margin-top:16px;">
+  <div class="card">
+    <h2 style="margin-top:0;">生平时间线</h2>
+    <ul class="tl" id="tl"><li class="tl-item"><span class="muted">加载中…</span></li></ul>
+  </div>
+  <div class="card" id="detail-card" style="align-self:start; position:sticky; top:16px;">
+    <h2 style="margin-top:0;" id="detail-title">事件详情</h2>
+    <p class="muted" id="detail-meta" style="margin:0 0 10px;">点时间轴或下方总览里的事件名</p>
+    <p id="detail-result" style="margin:0;" class="muted">这里显示年份、回目、地点、参与者与结果。</p>
+  </div>
 </div>
 
 <div class="card" style="margin-top:16px;">
@@ -46,12 +53,6 @@
     <tbody id="events-body"><tr><td colspan="6" class="muted">加载中…</td></tr></tbody>
   </table>
 </div>
-
-<div class="card" id="detail-card" style="margin-top:16px;display:none;">
-  <h2 style="margin-top:0;" id="detail-title"></h2>
-  <p class="muted" id="detail-meta" style="margin:0 0 10px;"></p>
-  <p id="detail-result" style="margin:0;"></p>
-</div>
 {% endblock %}
 
 {% block scripts %}
@@ -61,7 +62,8 @@
   /** 人物候选：新契约里详情/时间线只吃精确姓名，所以用下拉避免手打错字 */
   async function loadPersonOptions() {
     try {
-      const data = await apiGet('/api/persons', { size: 100 });
+      // 179 人超过单页上限 100，翻页取全，否则后 79 人输不进去
+      const data = await apiGetAllPages('/api/persons');
       $('persons-dl').innerHTML = (data.items || [])
         .map(p => `<option value="${esc(p.name)}">${esc(p.faction || '群雄')} · ${esc(p.role || '—')}</option>`)
         .join('');
@@ -140,7 +142,6 @@
   }
 
   async function showEventDetail(eventName) {
-    const card = $('detail-card');
     try {
       const e = await apiGet(`/api/events/${encodeURIComponent(eventName)}`);
       $('detail-title').textContent = e.name;
@@ -152,10 +153,8 @@
         return `<a href="/person/${encodeURIComponent(name)}">${esc(name)}</a>${role ? '<span class="muted">（' + esc(role) + '）</span>' : ''}`;
       }).join('、');
       $('detail-result').innerHTML = `${who ? '<strong>参与者</strong>：' + who + '<br>' : ''}<strong>结果</strong>：${esc(e.result || '—')}`;
-      card.style.display = '';
-      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      $('detail-result').classList.remove('muted');
     } catch (err) {
-      card.style.display = '';
       $('detail-title').textContent = '事件详情加载失败';
       $('detail-meta').textContent = '';
       $('detail-result').textContent = err.message;

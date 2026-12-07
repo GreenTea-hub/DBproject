@@ -83,8 +83,10 @@
   async function loadDefaultGraph() {
     try {
       const name = await pickDefaultPerson();
-      const data = await apiGet(`/api/persons/${encodeURIComponent(name)}/graph`, { depth: 2 });
-      renderGraph('graph', data, { onNodeClick: name => location.href = `/person/${encodeURIComponent(name)}` });
+      // 真库下刘备有 49 条直接关系，二跳会膨胀到上百节点、投影上看不清；
+      // 首页固定一跳，需要更多层级时进人物页用深度选择器展开。
+      const data = await apiGet(`/api/persons/${encodeURIComponent(name)}/graph`, { depth: 1 });
+      renderGraph('graph', data, { hubId: name, onNodeClick: name => location.href = `/person/${encodeURIComponent(name)}` });
     } catch (err) {
       graphMessage('graph', err.message);
     }

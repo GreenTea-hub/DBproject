@@ -46,6 +46,27 @@ function queryParam(name) {
 }
 
 /**
+ * 分页取全：契约里 size 上限是 100（utils/validators.parse_page），
+ * 人物 179 人、事件 83 条时单页取不全；直接传 size=500 会被静默截成 100，
+ * 所以候选列表这类"要全量"的场景必须循环翻页。
+ *
+ * 返回 {items, total}，与接口的数据体形状一致，可直接替换 apiGet 的调用点。
+ */
+async function apiGetAllPages(path, params = {}, pageSize = 100) {
+  const first = await apiGet(path, { ...params, size: pageSize, page: 1 });
+  const items = [...(first.items || [])];
+  const total = Number(first.total) || items.length;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  for (let p = 2; p <= pages; p++) {
+    const next = await apiGet(path, { ...params, size: pageSize, page: p });
+    const batch = next.items || [];
+    if (!batch.length) break;          // 防御：返回空页就停，避免死循环
+    items.push(...batch);
+  }
+  return { items, total };
+}
+
+/**
  * 页脚服务状态灯：调用 /api/health（契约里唯一原本没有页面入口的接口）。
  * 失败不抛错、不打扰用户，只是把灯变红。
  */
