@@ -75,7 +75,8 @@
 `data/build/chapters.csv` 与 `data/build/mentions.csv` 都不入仓库，属于**必需输入**：
 缺失、行数不是 120、回目号重复或有空标题时，导入直接以退出码 1 失败，并打印生成命令。
 任何 build 数据校验都在写库之前完成，不会留下“导入一半”的库。
-`build_graph.py --check` 在存在空标题章节时同样返回 1。
+`build_graph.py --check` 是部署自检闸门：Chapter 不足 120 回、存在空标题章节，
+或 APPEARS_IN 为 0 时同样返回 1。
 
 | 环节 | 做法 | 保证 |
 |---|---|---|
