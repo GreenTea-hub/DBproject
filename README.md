@@ -28,9 +28,17 @@ python app.py                      # http://127.0.0.1:5000
 前端和后端可以同时开工。数据库连通后把 `.env` 里改成 `MOCK_DATA=0` 即可无缝切换。
 
 ```bash
-python scripts/extract_mentions.py --validate   # 数据质检（P1）
 python scripts/build_graph.py                   # 建约束 + 导入 + 核对（P2）
 python scripts/smoke.py                         # 冒烟检查（全组，合并前必跑）
+```
+
+数据已随仓库提供（`data/raw/sanguo_full.txt`、`data/build/chapters.csv`、`mentions.csv`），
+clone 后直接跑 `build_graph.py` 即可建出 120 回、179 人、333 条关系，不必另外找语料。
+只有在改原文或重做数据时才需要重跑前两步：
+
+```bash
+python scripts/split_chapters.py                # 切 120 回（改原文后）
+python scripts/extract_mentions.py --validate   # 重算共现 + 格式质检（P1）
 ```
 
 没装 Neo4j 的机器（或答辩机上不许装服务）用仓库自带的内嵌版，真内核、标准 Bolt 端口，

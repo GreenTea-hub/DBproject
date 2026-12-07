@@ -9,11 +9,16 @@ __pycache__/
 .env
 
 # ---- 数据 ----
-# 原始语料与中间产物体积大，由 P1 统一放群共享目录
+# 全文与两份小体积中间产物入库：原文 1.8 MB，是证据核对的唯一依据；
+# 章节 CSV 12 KB、出现次数 CSV 36 KB，直接决定"clone 后能否建出 120 回"。
+# 切分后的 120 个章节文件（约 2 MB 重复内容）与共现统计仍不入库，可脚本重生成。
 data/raw/*
 !data/raw/.gitkeep
+!data/raw/sanguo_full.txt
 data/build/*
 !data/build/.gitkeep
+!data/build/chapters.csv
+!data/build/mentions.csv
 *.log
 
 # ---- 编辑器 ----
