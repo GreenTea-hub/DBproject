@@ -29,7 +29,7 @@
 <div class="sub">三国演义人物关系图谱 · 由 scripts/data_profile.py 从 data/*.csv 生成，改数据后重跑即可</div>
 
 <div class="kpis">
-  <div class="kpi"><b>191</b><span>人物 · 177 条别名</span></div><div class="kpi"><b>370</b><span>关系边 · 平均度 3.87</span></div><div class="kpi"><b>78</b><span>跨阵营边 · 占 21%</span></div><div class="kpi"><b>89</b><span>事件 · 53 个地点</span></div><div class="kpi"><b>209</b><span>人工标注边 · 占 56%</span></div>
+  <div class="kpi"><b>191</b><span>人物 · 177 条别名</span></div><div class="kpi"><b>373</b><span>关系边 · 平均度 3.91</span></div><div class="kpi"><b>78</b><span>跨阵营边 · 占 20%</span></div><div class="kpi"><b>89</b><span>事件 · 53 个地点</span></div><div class="kpi"><b>212</b><span>人工标注边 · 占 56%</span></div>
 </div>
 
 <div class="grid">
@@ -39,14 +39,14 @@
   <div class="card"><h2>事件按年代分布（20 年一段）</h2><div id="year" class="chart"></div></div>
 </div>
 
-<footer>数据来源：罗贯中《三国演义》一百二十回整理本；人物 191 人、关系 370 条、事件 89 条。</footer>
+<footer>数据来源：罗贯中《三国演义》一百二十回整理本；人物 191 人、关系 373 条、事件 89 条。</footer>
 
 <script>
 const FACTIONS = ["蜀", "魏", "吴", "群雄"];
-const MATRIX = [[0, 0, 108], [1, 0, 13], [2, 0, 12], [3, 0, 8], [0, 1, 6], [1, 1, 101], [2, 1, 3], [3, 1, 8], [0, 2, 1], [1, 2, 13], [2, 2, 47], [3, 2, 0], [0, 3, 5], [1, 3, 7], [2, 3, 2], [3, 3, 36]];
+const MATRIX = [[0, 0, 108], [1, 0, 13], [2, 0, 12], [3, 0, 8], [0, 1, 6], [1, 1, 101], [2, 1, 3], [3, 1, 8], [0, 2, 1], [1, 2, 13], [2, 2, 49], [3, 2, 0], [0, 3, 5], [1, 3, 7], [2, 3, 2], [3, 3, 37]];
 const TYPES = ["君臣", "同僚", "敌对", "亲族", "兄弟", "师徒"];
-const TYPE_COUNT = [130, 113, 75, 38, 10, 4];
-const DEGREE = [["曹操", 57], ["刘备", 51], ["孙权", 38], ["诸葛亮", 34], ["刘禅", 16], ["关羽", 15], ["张辽", 13], ["董卓", 12], ["夏侯惇", 12], ["魏延", 12], ["张飞", 11], ["曹丕", 11]];
+const TYPE_COUNT = [130, 113, 76, 40, 10, 4];
+const DEGREE = [["曹操", 57], ["刘备", 51], ["孙权", 39], ["诸葛亮", 34], ["刘禅", 16], ["关羽", 15], ["张辽", 13], ["董卓", 12], ["夏侯惇", 12], ["魏延", 12], ["张飞", 11], ["曹丕", 11]];
 const YEARS = [[180, 26], [200, 31], [220, 14], [240, 6], [260, 10], [280, 2]];
 
 const base = { textStyle: { fontFamily: '"Microsoft YaHei", sans-serif' } };
