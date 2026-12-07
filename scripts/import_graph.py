@@ -590,8 +590,15 @@ def main():
                 if not result or not result["persons"]:
                     print("[check] 未通过：库为空或未导入，退出码 1")
                     return 1
+                if result["chapters"] != EXPECT_CHAPTERS:
+                    print(f"[check] 未通过：Chapter {result['chapters']} 回，应为 {EXPECT_CHAPTERS} 回"
+                          "（重新执行 build_graph.py 导入 chapters.csv），退出码 1")
+                    return 1
                 if result["chapters_without_title"]:
                     print("[check] 未通过：存在空标题章节，请重新导入 chapters.csv，退出码 1")
+                    return 1
+                if not result["appears_in"]:
+                    print("[check] 未通过：APPEARS_IN 为 0，请检查 data/build/mentions.csv，退出码 1")
                     return 1
                 return 0
 
