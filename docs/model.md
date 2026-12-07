@@ -14,7 +14,7 @@
 | Faction | name、color | name |
 | Event | name、year、chapter、result | name |
 | Place | name | name |
-| Chapter | no、title | no |
+| Chapter | no、title、chars、paragraphs | no |
 
 两条容易踩的约定：
 
@@ -66,20 +66,34 @@
 `python scripts/build_graph.py` 依次执行：建约束索引 → 导入节点 → 导入关系 → 数量核对。
 `--reset` 会先清空全库，适合结构变更或脏数据回炉。
 
+导入顺序有一个硬约束：**Chapter 必须在 Event 之前全量导入**。`Chapter` 是
+`IN_CHAPTER` 与 `APPEARS_IN` 的共同锚点，数据来自 `data/build/chapters.csv`
+（120 行，由 P1 的 `split_chapters.py` 生成）。只靠 `events.csv` 反推会漏掉没有事件的
+回目（本项目 83 个事件只覆盖约 70 回），而且 `ON CREATE` 只能写空标题；这正是
+“120 回只剩 70 回、标题全为空”的成因。
+
+`data/build/chapters.csv` 与 `data/build/mentions.csv` 都不入仓库，属于**必需输入**：
+缺失、行数不是 120、回目号重复或有空标题时，导入直接以退出码 1 失败，并打印生成命令。
+任何 build 数据校验都在写库之前完成，不会留下“导入一半”的库。
+`build_graph.py --check` 在存在空标题章节时同样返回 1。
+
 | 环节 | 做法 | 保证 |
 |---|---|---|
 | 节点 | `UNWIND $rows` + `MERGE`，每批 500 行 | 重复执行不产生重复节点 |
+| Chapter | `MERGE (c:Chapter {no})` + `SET title/chars/paragraphs`，先于 Event | 120 回齐全且标题非空 |
 | 关系 | 先归一化方向、按 `(source,target)` 去重，再 `MERGE` | 一对人物只有一条边 |
 | 事件参与者 | `OPTIONAL MATCH` 已存在的人物，匹配不到就跳过并告警 | 不会生成没有阵营的“影子人物” |
 | 关系外键 | 导入前校验 source/target 在 persons.csv 中 | 不会产生指向不存在人物的边 |
 | 枚举 | type 不在六种之内直接跳过并计数 | 脏数据不落库 |
 
 去重规则：同一对人物出现多行时，保留 `weight` 最大的一行（`weight` 相同则保留先出现的）。
-被合并的行数、缺失人物、非法类型、空行都会打印，导入结束必须核对以下九项：
+被合并的行数、缺失人物、非法类型、空行都会打印。
+
+导入结束后按 CSV 行数与库内实际数量**逐项对账**，任何一项不符都会让导入失败（退出码 1）：
 
 ```
-Person / Faction / Event / Chapter / RELATED_TO / 孤立人物
-反向关系边（应为 0）/ 缺阵营人物（应为 0）/ 无参与者事件
+Person / Faction / Chapter / Event / RELATED_TO / APPEARS_IN
+附加检查：空标题章节（必须为 0）、反向关系边、缺阵营人物、无参与者事件
 ```
 
 增量导入是幂等的；但历史库里若已经存在反向重复边，脚本不会自动改写方向，需 `--reset` 重建。
