@@ -4,16 +4,16 @@
 
 | 目录 | 是否进仓库 | 内容 |
 |---|---|---|
-| `data/persons.csv` | 是 | 人物词典（179 人） |
+| `data/persons.csv` | 是 | 人物词典（191 人） |
 | `data/factions.csv` | 是 | 阵营与配色（魏蓝、蜀红、吴绿、群雄灰） |
-| `data/relations.csv` | 是 | 人物关系边（333 条，含证据与置信度） |
-| `data/events.csv` | 是 | 关键事件表（83 条） |
+| `data/relations.csv` | 是 | 人物关系边（370 条，含证据与置信度） |
+| `data/events.csv` | 是 | 关键事件表（89 条） |
 | `data/raw/` | **部分** | 只入 `sanguo_full.txt`（全文 1.8 MB）；切分出的 120 个章节文件不入库 |
 | `data/build/` | **部分** | 只入 `chapters.csv`、`mentions.csv`；`cooccurrence.csv` 可重生成，不入库 |
 
 **为什么原文要入库**（2026-12-07 调整，原定"语料全部走群共享"）：
 
-1. `scripts/check_data_quality.py` 要把 333 条 `evidence` 逐条回原文核对回目号、回目名、双方是否出场。
+1. `scripts/check_data_quality.py` 要把 370 条 `evidence` 逐条回原文核对回目号、回目名、双方是否出场。
    原文不在仓库，任何人都无法复核这些标注，"数据质量"就只剩一句自我声明。
 2. 体积不成立：全文 1.8 MB，加两个 CSV 共 1.85 MB，对 clone 没有可感知影响。
 3. 群共享是最脆的环节（文件过期、版本不明、新人不知道找哪个）。实测教训：别人 clone 后
