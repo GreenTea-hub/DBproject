@@ -132,15 +132,21 @@ python scripts/import_graph.py        # → 建库 + 对账
 | `wget dist.neo4j.org/*.tar.gz` | 改 **apt 源** `debian.neo4j.com`（403 地区拦截，tar 包下不来） |
 | 配置文件 `/opt/neo4j/conf/neo4j.conf` | apt 装在 `/etc/neo4j/neo4j.conf`，日志 `/var/log/neo4j/` |
 | `git clone` 拉代码 | 内网虚拟机连不上 GitHub，要传包或配代理 |
-| — | 装完必须跑一次 `split_chapters.py` + `extract_mentions.py`，否则只有 70 回 |
+| — | 装完必须先跑 `split_chapters.py` + `extract_mentions.py` | **已过时**：两个 CSV 已于 12-07 入库，clone 后可直接 `build_graph.py` |
 
-## 五、已知遗留（部署侧也能复现）
+## 五、遗留项处置（2026-12-07 全部关闭）
 
-1. **120 回标题仍为空**：`import_graph.py` 合并时丢了 `load_chapters`，`chapters.csv` 生成了但没人读。
-   影响时间线只显示"第 X 回"。已报 P2。
-2. **`data/build` 不入库**：新人 clone 后必须自己跑生成，且漏跑不报错（见坑 7）。
-3. **小内存机器建议**：`deploy/gunicorn.conf.py` 的 `workers = 4` 对应的是 8 GB 手册配置，
-   2 GB 机器上 4 个 worker 占 450 MB 左右，建议按 `min(2 * CPU + 1, 4)` 或直接写 2。
+本节最初记的是"部署时暴露、但属于别人文件所以没当场改"的三条。当天下午全部闭环，处置如下，
+保留原始描述便于追溯：
+
+| # | 当时的问题 | 处置 | 状态 |
+|---|---|---|---|
+| 1 | **120 回标题全为空**：`import_graph.py` 合并时丢了 `load_chapters`，时间线只能显示"第 X 回" | P2 在 PR #12 补回 `load_chapters`，并把回数、空标题、`APPEARS_IN` 三项校验加进 `--check`；实测第 1 回标题已归位 | 已解决 |
+| 2 | **`data/build` 不入库**，新人 clone 必须自己生成，且漏跑不报错（见坑 7） | `chapters.csv`、`mentions.csv` 已入库（提交 `ce4e73a`）；`import_graph.py` 缺文件改为直接 `sys.exit` 非 0 退出 | 已解决 |
+| 3 | `gunicorn.conf.py` 的 `workers = 4` 是按 8 GB 写的，2 GB 机器上偏重 | P5 的 `install.sh` 改为按内存与 CPU 自适应（`min(2*CPU+1, 4)`） | 已解决 |
+
+**结论**：这台 2 核 1.9 GB 的机器现在从 clone 到冒烟只差"装依赖 + 起 Neo4j"两步，不需要人工补数据。
+部署手册中与实测不符的六处（见第四节）已由 P5 吸收进 `install.sh`，后续按手册执行即可。
 
 ## 六、复现命令（照抄可用）
 
