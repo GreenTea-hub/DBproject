@@ -62,7 +62,7 @@
   /** 人物候选：新契约里详情/时间线只吃精确姓名，所以用下拉避免手打错字 */
   async function loadPersonOptions() {
     try {
-      // 179 人超过单页上限 100，翻页取全，否则后 79 人输不进去
+      // 191 人超过单页上限 100，翻页取全，否则后 91 人输不进去
       const data = await apiGetAllPages('/api/persons');
       $('persons-dl').innerHTML = (data.items || [])
         .map(p => `<option value="${esc(p.name)}">${esc(p.faction || '群雄')} · ${esc(p.role || '—')}</option>`)

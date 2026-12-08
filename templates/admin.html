@@ -243,7 +243,7 @@
   /** 写操作后刷新人物下拉（新增/删除/合并都会改名单） */
   async function loadPersonOptions() {
     try {
-      // 库里 179 人，超过单页上限 100，必须翻页取全，否则候选缺人
+      // 库里 191 人，超过单页上限 100，必须翻页取全，否则候选缺人
       const data = await apiGetAllPages('/api/persons');
       $('persons-dl').innerHTML = (data.items || [])
         .map(p => `<option value="${esc(p.name)}">${esc(p.faction || '群雄')} · ${esc(p.role || '—')}</option>`)

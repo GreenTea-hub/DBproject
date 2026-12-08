@@ -69,7 +69,7 @@
 导入顺序有一个硬约束：**Chapter 必须在 Event 之前全量导入**。`Chapter` 是
 `IN_CHAPTER` 与 `APPEARS_IN` 的共同锚点，数据来自 `data/build/chapters.csv`
 （120 行，由 P1 的 `split_chapters.py` 生成）。只靠 `events.csv` 反推会漏掉没有事件的
-回目（本项目 83 个事件只覆盖约 70 回），而且 `ON CREATE` 只能写空标题；这正是
+回目（本项目 89 个事件只覆盖约 70 回），而且 `ON CREATE` 只能写空标题；这正是
 “120 回只剩 70 回、标题全为空”的成因。
 
 `data/build/chapters.csv` 与 `data/build/mentions.csv` 都不入仓库，属于**必需输入**：
