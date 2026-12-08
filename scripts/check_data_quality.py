@@ -35,27 +35,50 @@ def norm(text):
     return re.sub(r"[\s　]+", "", text or "")
 
 
-def show_sample(relations, titles, bodies, idx, n, seed):
-    """随机抽 n 条边，把该回里两人同现的原句打出来，供人工判断情节描述是否属实。"""
+def show_sample(relations, titles, bodies, idx, n, seed, pair=None):
+    """抽若干条边，把该回里两人同现的原句打出来，供人工判断情节描述是否属实。
+
+    pair 非空时只核对指定的一对（如 "刘备-关羽"），用于答辩现场演示；
+    为空则按固定 seed 随机抽 n 条——种子固定，彩排与现场看到的是同一批。
+    """
     import random
     pool = [r for r in relations if "推定" not in r["evidence"] and "同阵营共现" not in r["evidence"]]
-    random.seed(seed)
-    for r in random.sample(pool, min(n, len(pool))):
+
+    if pair:
+        a, _, b = pair.replace("—", "-").partition("-")
+        a, b = a.strip(), b.strip()
+        picked = [r for r in pool if {r["source"], r["target"]} == {a, b}]
+        if not picked:
+            print(f"  未找到 {a}-{b} 的人工标注边（可能只有推定/补边，或名字不精确）")
+            return
+    else:
+        random.seed(seed)
+        picked = random.sample(pool, min(n, len(pool)))
+
+    for r in picked:
         m = CHAPTER_NO_RE.search(r["evidence"])
         if not m:
             continue
         no = int(m.group(1))
         body = bodies.get(no, "")
-        sentence = ""
+        sentences = []
         for s in re.split(r"(?<=[。！？])", body):
             if (any(a in s for a, nm in idx.items() if nm == r["source"])
                     and any(a in s for a, nm in idx.items() if nm == r["target"])):
-                sentence = s.strip()[:110]
-                break
+                # 按句号切分会把引号残片留在句首句尾，去掉后更易读
+                clean = s.strip().strip("“”\"'‘’　 ")
+                sentences.append(clean[:110])
+                if len(sentences) == 2:
+                    break
         print(f"[{r['source']}-{r['target']}] {r['type']} weight={r['weight']} "
               f"confidence={r['confidence']}")
         print(f"  标注：{r['evidence']}")
-        print(f"  原文：{sentence or '（本回未见同句，两人分开出现）'}")
+        if sentences:
+            print(f"  原文：{sentences[0]}")
+            for extra in sentences[1:]:
+                print(f"　　　　{extra}")
+        else:
+            print("  原文：（本回未见同句，两人分开出现）")
         print()
 
 
@@ -63,6 +86,7 @@ def main():
     parser = argparse.ArgumentParser(description="关系证据回原文核对")
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--sample", type=int, default=0, help="额外随机抽 N 条边打印原文语境")
+    parser.add_argument("--pair", help="只核对指定一对，如 刘备-关羽（演示用）")
     parser.add_argument("--seed", type=int, default=20261126)
     args = parser.parse_args()
 
@@ -155,7 +179,10 @@ def main():
     if len(warns) > 15:
         print(f"  …… 另有 {len(warns) - 15} 条提醒未列出")
 
-    if args.sample:
+    if args.pair:
+        print(f"\n===== 指定关系复原文核对：{args.pair} =====")
+        show_sample(relations, titles, bodies, idx, 0, args.seed, pair=args.pair)
+    elif args.sample:
         print(f"\n===== 随机抽检 {args.sample} 条（seed={args.seed}）=====")
         show_sample(relations, titles, bodies, idx, args.sample, args.seed)
 
