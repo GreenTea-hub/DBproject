@@ -169,7 +169,7 @@ cp .env.example .env && vi .env            # 填 NEO4J_PASSWORD，MOCK_DATA 先�
 
 ```bash
 ./venv/bin/python scripts/split_chapters.py      # → data/build/chapters.csv（120 回）
-./venv/bin/python scripts/extract_mentions.py    # → mentions.csv 与共现表（2552 条出现）
+./venv/bin/python scripts/extract_mentions.py    # → mentions.csv 与共现表（2,625 条出现）
 ```
 
 > 漏跑这两步的典型症状是 `Chapter 70`、回目标题全是空串——数据不全但不报错。

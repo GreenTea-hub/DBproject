@@ -20,7 +20,7 @@
 |---|---|
 | Neo4j | 5.26.34（apt 安装），heap 512m / pagecache 256m |
 | Web | gunicorn 4 worker + systemd（`sanguo.service`），监听 5000 |
-| 建库 | Person 179 / Chapter 120 / RELATED_TO 333 / APPEARS_IN 2552 / Event 83，对账全一致 |
+| 建库 | Person 179 / Chapter 120 / RELATED_TO 333 / APPEARS_IN 2552 / Event 83，对账全一致（当次为 v0.4 数据版；v0.7.1 为 191 / 373 / 89 / 2,625） |
 | 冒烟 | **15/15** |
 | 宿主机访问 | `http://192.168.98.129:5000/` 首页 200，`q=玄德` 正确命中刘备 |
 | 并发 | 40 个请求（含 depth=3 子图）全部 200，总耗时 0.58 s，最慢 0.51 s |
@@ -117,7 +117,7 @@ scp /tmp/dbproj.tgz greentea@<VM_IP>:/tmp/ && ssh greentea@<VM_IP> 'tar xzf /tmp
 
 ```bash
 python scripts/split_chapters.py      # → data/build/chapters.csv（120 回）
-python scripts/extract_mentions.py    # → cooccurrence.csv、mentions.csv（2552 条）
+python scripts/extract_mentions.py    # → cooccurrence.csv、mentions.csv（v0.7.1 为 2,625 条）
 python scripts/import_graph.py        # → 建库 + 对账
 ```
 

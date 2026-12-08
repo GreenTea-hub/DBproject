@@ -47,7 +47,7 @@ function queryParam(name) {
 
 /**
  * 分页取全：契约里 size 上限是 100（utils/validators.parse_page），
- * 人物 179 人、事件 83 条时单页取不全；直接传 size=500 会被静默截成 100，
+ * 人物 191 人、事件 89 条时单页取不全；直接传 size=500 会被静默截成 100，
  * 所以候选列表这类"要全量"的场景必须循环翻页。
  *
  * 返回 {items, total}，与接口的数据体形状一致，可直接替换 apiGet 的调用点。

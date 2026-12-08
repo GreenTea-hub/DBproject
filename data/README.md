@@ -99,7 +99,7 @@ data/raw/sanguo_full.txt
 1. **格式**：`python scripts/extract_mentions.py --validate` 检查列名、枚举、外键、
    重复边、自环、孤立点；
 2. **证据**：`python scripts/check_data_quality.py` 把每条 evidence 的回目号、回目名、
-   双方是否在该回出场逐一回原文核对（当前 333 条全过）；
+   双方是否在该回出场逐一回原文核对（当前 373 条全过）；
 3. **抽样**：随机抽 10% 的边人工读原文复核情节描述是否准确（结论见 `docs/data.md`）；
 4. **别名误配**：长名优先匹配（"刘玄德"不会被"刘备"截断，也不会被单字"刘"抢先），
    发现误配记入已知问题清单。

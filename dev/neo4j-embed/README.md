@@ -61,7 +61,7 @@ python scripts/build_graph.py       # 建结构 + 导入 + 对账
   （`MOCK_DATA=0`）走页面，或直接用 Python 驱动跑 Cypher。
 - **不是服务**：进程退出即关闭，没有守护进程；数据目录固定，重启后数据仍在。
   别拿它当常驻服务，正式环境请用安装包。
-- **内存**：默认按机器内存自动分配，一般够 179 人 / 333 边这个量级；如果机器特别小，
+- **内存**：默认按机器内存自动分配，一般够 191 人 / 373 边这个量级；如果机器特别小，
   在 `EmbedServer.java` 里加 `.withConfig(GraphDatabaseSettings.pagecache_memory, "128M")`。
 
 ## 踩坑
