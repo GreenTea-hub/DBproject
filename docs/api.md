@@ -156,9 +156,9 @@
 ```json
 {
   "items": [
-    { "rank": 1, "name": "曹操", "faction": "魏", "score": 53.0 }
+    { "rank": 1, "name": "曹操", "faction": "魏", "score": 57.0 }
   ],
-  "total": 179,
+  "total": 191,
   "algorithm": "degree-centrality"
 }
 ```
@@ -174,13 +174,13 @@
   "items": [
     {
       "community": 1,
-      "size": 57,
+      "size": 61,
       "faction_majority": "蜀",
-      "members": ["刘备", "关羽", "诸葛亮"]
+      "members": ["严颜", "伊籍", "公孙瓒"]
     }
   ],
-  "total": 15,
-  "agreement": 0.838,
+  "total": 16,
+  "agreement": 0.7382,
   "algorithm": "label-propagation"
 }
 ```
@@ -194,14 +194,14 @@
 
 ```json
 {
-  "avg_path": 3.1762,
-  "clustering": 0.3686,
+  "avg_path": 3.6395,
+  "clustering": 0.3583,
   "sample": 10,
-  "nodes": 179,
-  "edges": 333,
-  "clustering_ratio": 17.7348,
-  "path_ratio": 0.8045,
-  "small_world_index": 22.0449,
+  "nodes": 191,
+  "edges": 373,
+  "clustering_ratio": 17.5224,
+  "path_ratio": 0.9441,
+  "small_world_index": 18.5601,
   "algorithm": "python-smallworld"
 }
 ```
@@ -260,3 +260,4 @@ GET /api/persons?q=%E7%8E%84%E5%BE%B7
 | 2026-11-28 | 明确 `name` 只接受精确姓名、别名只用于 `q`；`/relations` 人物不存在改 404；`faction` 非法返回 400；子图 `types` 改为路径级过滤并补全节点 `value`（度） | P3     | `/api/persons`、`/api/persons/<name>`、`/api/persons/<name>/relations`、`/api/persons/<name>/graph` |
 | 2026-11-28 | 修复 Issue #3：`run_query` 改 `dict(record)` 保留 Relationship 原始对象，真库 `/relations` 不再 500；mock 合并按对象身份删除 drop，不再误删保留者；冒烟覆盖关系接口 | P3     | `/api/persons/<name>/relations`、`/api/persons/merge`（mock 模式） |
 | 2026-12-07 | 复核 P4 算法返回：补 `/api/path` 的 `cost` / `relations` / `graph` / `algorithm` 说明，补 PageRank、社区发现、小世界的字段和限制；mock 路径补别名与完整出图字段，并标注统计类 mock 仅用于联调 | P3     | `/api/path`、`/api/stats/pagerank`、`/api/stats/communities`、`/api/stats/smallworld` |
+| 2026-12-08 | 数据 v0.7.1（191 人 / 373 关系 / 89 事件 / 2625 出现）重导后，同步接口文档示例：PageRank `total=191`、社区 `total=16`/`agreement=0.7382`、小世界 `nodes=191`/`edges=373` 及比值 | P3     | `/api/stats/pagerank`、`/api/stats/communities`、`/api/stats/smallworld` |
