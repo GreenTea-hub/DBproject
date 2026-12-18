@@ -91,7 +91,7 @@ def relations(name):
     person = _find(name)
     if person is None:
         return None
-    return [
+    rows = [
         {
             "source": r["source"],
             "target": r["target"],
@@ -103,10 +103,13 @@ def relations(name):
         for r in RELATIONS
         if person["name"] in (r["source"], r["target"])
     ]
+    # 与真库 list_relations 的 ORDER BY coalesce(r.weight,0) DESC 保持一致；
+    # 前端关系表依赖这个顺序。
+    return sorted(rows, key=lambda row: row["value"], reverse=True)
 
 
 def subgraph(name, depth=1, types=None):
-    """两层以内的小子图：直接用内存数据做广度扩展，仅用于占位。"""
+    """最多三层的子图（depth 1—3）：直接用内存数据做广度扩展，仅用于占位。"""
     center = _find(name)
     if center is None:
         return None

@@ -16,7 +16,8 @@ class Config:
     # Flask
     PORT = int(os.getenv("FLASK_PORT", "5000"))
     DEBUG = _as_bool(os.getenv("FLASK_DEBUG", "0"))
-    JSON_AS_ASCII = False
+    # JSON 中文输出由 app.py 的 app.json.ensure_ascii 控制；
+    # Flask 3 已移除旧配置项 JSON_AS_ASCII，这里不要再保留伪配置。
 
     # Neo4j
     NEO4J_URI = os.getenv("NEO4J_URI", "bolt://127.0.0.1:7687")

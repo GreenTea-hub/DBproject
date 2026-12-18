@@ -6,7 +6,7 @@
     python app.py             # 默认 http://127.0.0.1:5000
 
 生产启动（Linux）：
-    gunicorn -w 4 -b 0.0.0.0:5000 "app:create_app()"
+    gunicorn -c deploy/gunicorn.conf.py "app:create_app()"
 """
 
 import logging
