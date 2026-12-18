@@ -49,8 +49,9 @@ def get_person(name):
         data["chapter_count"] = mock.chapter_count(person["name"])
         return data
 
-    # chapter_count 是"出场回目数"，用 count(DISTINCT a) 数关系条数；
-    # 若用 sum(a.count) 得到的是提及总次数（刘备 2307），与字段名和页面文案对不上。
+    # chapter_count 是"出场回目数"，用 count(DISTINCT a) 数去重后的
+    # APPEARS_IN 边数（每回一条边）；若用 sum(a.count) 得到的是提及总次数
+    # （刘备 2307），与字段名和页面文案对不上。
     cypher = """
     MATCH (p:Person {name: $name})
     OPTIONAL MATCH (p)-[r:RELATED_TO]-(:Person)
